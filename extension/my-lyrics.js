@@ -93,7 +93,7 @@
     artDim: 0.42,          // painted themes: darkening (stronger behind the lyrics)
     artMotion: true,       // painted themes: slow camera drift + mouse parallax + breathing light
     eggs: true,            // easter eggs on/off
-    partySongs: [],        // songs (URIs) with Party mode switched on
+    vizSongs: [],          // songs (URIs) with the Visualizer switched on
   };
   const settings = { ...DEFAULTS };
   try {
@@ -109,8 +109,9 @@
       settings.three = saved.mode === "three";
     }
     if (saved.shimmerColor === "#ffd9f6") settings.shimmerColor = DEFAULTS.shimmerColor; // old default was too pale to see
+    if (saved.partySongs && !saved.vizSongs) settings.vizSongs = saved.partySongs; // Party mode became the Visualizer
   } catch {}
-  for (const k of ["mode420", "mode", "orbs"]) delete settings[k];
+  for (const k of ["mode420", "mode", "orbs", "partySongs"]) delete settings[k];
   if (!THEME[settings.theme]) settings.theme = "default";
   const save = () => localStorage.setItem(KEY, JSON.stringify(settings));
 
@@ -465,20 +466,21 @@ canvas.ml-fx-top{position:absolute;inset:0;width:100%;height:100%;pointer-events
 .ml-cover.egg-spin{animation:egg-spin 1.4s cubic-bezier(.3,.7,.2,1)}
 @keyframes egg-spin{from{transform:perspective(900px) rotateY(0)}to{transform:perspective(900px) rotateY(360deg)}}
 
-/* ----- Party mode (per song): beat-synced pulse, shimmering colour, floating lines ----- */
-.ml-party{position:absolute;inset:0;pointer-events:none;z-index:1;mix-blend-mode:screen;display:none;
-  opacity:calc(var(--pulse,0) * .26);background:radial-gradient(ellipse 60% 62% at var(--lyr-x,60%) 50%,var(--ml-glow),transparent 72%)}
-#ml-root[data-info="0"] .ml-party{--lyr-x:50%}
-#ml-root[data-party="1"] .ml-party{display:block}
-#ml-root[data-party="1"] .ml-line.active{transform:scale(calc(1 + var(--pulse,0) * .05)) translate(var(--jx,0px),var(--jy,0px));transition:opacity .6s ease,filter .6s ease}
-#ml-root[data-party="1"] .ml-line.active .ml-g{opacity:calc(.5 + var(--pulse,0) * .5);animation:party-hue 5s linear infinite}
-@keyframes party-hue{to{filter:hue-rotate(360deg)}}
-#ml-root[data-party="1"] .ml-line:not(.active){animation:party-float 2.6s ease-in-out infinite alternate}
-#ml-root[data-party="1"] .ml-line:nth-child(odd):not(.active){animation-delay:-1.3s}
-@keyframes party-float{from{translate:0 3px}to{translate:0 -3px}}
-#ml-root[data-party="1"] .ml-cover{transform:scale(calc(1 + var(--pulse,0) * .025))}
-#ml-root[data-party="1"] .art-light{filter:blur(calc(var(--art-blur,5px) + 4px)) brightness(calc(1 + var(--pulse,0) * .7))}
-.ml-toolbar .ml-party-btn.on{background:linear-gradient(90deg,#ff9ad8,#ffd58a,#9affd2,#9ad0ff,#d39aff);color:#120a18;box-shadow:0 0 16px rgba(255,170,230,.55)}
+/* ----- Visualizer mode (per song): arc reactor + ring spectrum around the cover; drops hit hard ----- */
+canvas.ml-viz{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1;display:none}
+#ml-root[data-viz="1"] canvas.ml-viz{display:block}
+.viz-glow,.viz-flash{position:absolute;inset:0;pointer-events:none;display:none;mix-blend-mode:screen}
+#ml-root[data-viz="1"] :is(.viz-glow,.viz-flash){display:block}
+.viz-glow{z-index:1;opacity:calc(var(--energy,0) * .32 + var(--kick,0) * .14);
+  background:radial-gradient(circle at var(--fx,30%) var(--fy,50%),var(--ml-glow),transparent 52%)}
+.viz-flash{z-index:3;opacity:0;background:radial-gradient(circle at var(--fx,30%) var(--fy,50%),rgba(255,255,255,.95),color-mix(in srgb,var(--ml-glow) 60%,transparent) 32%,transparent 78%)}
+.viz-flash.go{animation:viz-flash 1.2s ease-out}
+@keyframes viz-flash{0%{opacity:0}5%{opacity:.9}100%{opacity:0}}
+#ml-root[data-viz="1"] .ml-cover{border-radius:50%;transform:scale(calc(1 + var(--kick,0) * .035));
+  box-shadow:0 0 0 2px rgba(255,255,255,.2),0 0 calc(24px + var(--energy,0) * 70px) color-mix(in srgb,var(--ml-glow) 70%,transparent)}
+#ml-root[data-viz="1"] :is(.ml-body,.ml-scenes){transform:translate(var(--shx,0px),var(--shy,0px))}
+#ml-root[data-viz="1"] .ml-line.active{transform:scale(calc(1 + var(--kick,0) * .03))}
+.ml-toolbar .ml-viz-btn.on{background:linear-gradient(90deg,#7ef3ff,#c8a6ff,#ff8fd8);color:#0b0a16;box-shadow:0 0 16px rgba(150,220,255,.6)}
 
 /* ----- Easter egg guide (Customize panel) ----- */
 .ml-guide{display:none;margin:6px 0 2px;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,.06);font-size:12px;line-height:1.5}
@@ -522,7 +524,9 @@ canvas.ml-fx-top{position:absolute;inset:0;width:100%;height:100%;pointer-events
   const sceneHost = el("div", "ml-scenes", root);
   const canvas = el("canvas", "ml-fx", root);
   el("div", "ml-shade", root);
-  el("div", "ml-party", root); // party mode: a glow that swells on the beat
+  const vizCanvas = el("canvas", "ml-viz", root); // visualizer: arc reactor + ring spectrum
+  el("div", "viz-glow", root);
+  el("div", "viz-flash", root);
   const brand = el("div", "ml-brand", root);
 
   // Toolbar: lyric display options are independent checkboxes
@@ -535,11 +539,11 @@ canvas.ml-fx-top{position:absolute;inset:0;width:100%;height:100%;pointer-events
     b.onclick = () => set(key, !settings[key]);
     return [key, b];
   });
-  const partyBtn = el("button", "ml-party-btn", toolbar);
-  partyBtn.textContent = "✦ Party";
-  partyBtn.title = "Party mode for this song (remembered per song)";
-  partyBtn.setAttribute("role", "checkbox");
-  partyBtn.onclick = () => toggleParty();
+  const vizBtn = el("button", "ml-viz-btn", toolbar);
+  vizBtn.textContent = "◉ Visualizer";
+  vizBtn.title = "NCS-style visualizer for this song (remembered per song)";
+  vizBtn.setAttribute("role", "checkbox");
+  vizBtn.onclick = () => toggleViz();
   el("div", "ml-sep", toolbar);
   const smaller = el("button", "", toolbar);
   smaller.textContent = "A−";
@@ -1001,7 +1005,7 @@ canvas.ml-fx-top{position:absolute;inset:0;width:100%;height:100%;pointer-events
     infoBtn.textContent = s.showInfo ? "Lyrics only" : "Show info";
     infoBtn.title = s.showInfo ? "Hide album art and song info" : "Show album art and song info";
     themeSelect.value = th.id;
-    syncParty();
+    syncViz();
     syncers.forEach((f) => f());
     rows.forEach(([r, when]) => (r.style.display = when() ? "" : "none"));
     fxReset();
@@ -1063,7 +1067,7 @@ canvas.ml-fx-top{position:absolute;inset:0;width:100%;height:100%;pointer-events
     titleEl.textContent = meta.title || item.name || "";
     artistEl.textContent = meta.artist_name || (item.artists || []).map((a) => a.name).join(", ");
     loadAlbumColors(uri, img);
-    syncParty();
+    syncViz();
 
     clearLines();
     if (!uri.startsWith("spotify:track:")) { msgEl.textContent = "No lyrics for this"; return; }
@@ -1183,7 +1187,7 @@ canvas.ml-fx-top{position:absolute;inset:0;width:100%;height:100%;pointer-events
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     W = root.clientWidth;
     H = root.clientHeight;
-    for (const [c, g] of [[canvas, ctx], [topCanvas, tctx]]) {
+    for (const [c, g] of [[canvas, ctx], [topCanvas, tctx], [vizCanvas, vctx]]) {
       c.width = Math.max(1, W * dpr);
       c.height = Math.max(1, H * dpr);
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1193,6 +1197,7 @@ canvas.ml-fx-top{position:absolute;inset:0;width:100%;height:100%;pointer-events
     for (const k of Object.keys(regions)) delete regions[k];
     emitters = [];
     measureProg();
+    measureViz();
     if (!sceneEl || !visible) return;
     const rr = root.getBoundingClientRect();
     sceneEl.querySelectorAll("[data-fx-region]").forEach((n) => {
@@ -1481,7 +1486,7 @@ canvas.ml-fx-top{position:absolute;inset:0;width:100%;height:100%;pointer-events
       "Type <b>arrow</b> for sparkles and a hello.",
       "Click the <b>album cover</b> to flip it.",
       "<b>Double-click</b> the background for a small burst of magic.",
-      "<b>✦ Party</b> (toolbar) turns the current song into a party song: the lyrics pulse to the beat. It remembers each song.",
+      "<b>◉ Visualizer</b> (toolbar): an NCS-style arc reactor and spectrum around the cover for this song. It builds up before a drop and explodes on it. Remembered per song.",
     ]],
     ["maryjane", "Mary Jane", [
       "Lyrics about <b>smoke, weed, high, blaze, roll</b>… someone exhales from the joint.",
@@ -1746,69 +1751,267 @@ canvas.ml-fx-top{position:absolute;inset:0;width:100%;height:100%;pointer-events
     }
   });
 
-  // =================== Party mode ===================
-  // A per-song toggle: lyrics pulse to the beat (Spotify's beat data when available, otherwise a steady
-  // 120 bpm), the current line shimmers through colours and vibrates on strong beats, other lines float,
-  // the scene's light swells, and sparkles pop around the lyrics.
+  // =================== Visualizer mode ===================
+  // NCS-style, per song: an arc-reactor halo and a ring spectrum around the album cover. It is driven by Spotify's
+  // analysis of the song (beats, loudness, pitch and timbre per segment, sections), because Spotify doesn't let
+  // extensions read the live audio signal. Drops are found ahead of time (a section that jumps in loudness to near
+  // the song's peak), so the reactor winds up during the build and everything hits on the drop.
+  const vctx = vizCanvas.getContext("2d");
   const audioCache = new Map();
-  let partyBeats = null, partyUri = null, pulse = 0, jx = 0, jy = 0, lastBeat = -1, lastPulseKey = "";
-  const partyOn = () => root.dataset.party === "1";
+  const NB = 72; // bars per half (mirrored left/right)
+  const bars = new Float32Array(NB);
+  const vparts = [], waves = [];
+  let viz = null, vizUri = null, vc = null, glowRgb = [200, 180, 255];
+  let kick = 0, energy = 0, build = 0, shake = 0, spinA = 0, spinB = 0, lastBeat = -1, prevT = 0, afterDrop = 0, vizDrawn = false, shook = false;
+  const vizOn = () => root.dataset.viz === "1";
   const lastStartingBefore = (arr, t) => {
     let lo = 0, hi = arr.length - 1, ans = -1;
     while (lo <= hi) { const m = (lo + hi) >> 1; if (arr[m].start <= t) { ans = m; lo = m + 1; } else hi = m - 1; }
     return ans;
   };
-  function syncParty() {
-    const on = !!curUri && (settings.partySongs || []).includes(curUri) && !reducedMotion.matches;
-    root.dataset.party = on ? "1" : "0";
-    partyBtn.classList.toggle("on", on);
-    partyBtn.setAttribute("aria-checked", on ? "true" : "false");
-    if (!on) { pulse = 0; root.style.setProperty("--pulse", 0); return; }
-    if (partyUri === curUri) return;
-    const uri = (partyUri = curUri);
-    partyBeats = audioCache.get(uri) || null;
+  function prepAudio(a) {
+    const segs = a.segments || [], beats = a.beats || [], sections = a.sections || [];
+    const maxL = sections.reduce((m, s) => Math.max(m, s.loudness), -60);
+    const jumps = [];
+    for (let i = 1; i < sections.length; i++) {
+      const d = sections[i].loudness - sections[i - 1].loudness;
+      if (sections[i].start > 8) jumps.push({ t: sections[i].start, build: sections[i - 1].start, d, loud: sections[i].loudness });
+    }
+    // A drop: a jump of 2.5 dB or more into a section close to the song's loudest. If none qualify, use the single biggest jump.
+    let drops = jumps.filter((j) => j.d >= 2.5 && j.loud >= maxL - 3.5);
+    if (!drops.length && jumps.length) { const best = jumps.reduce((a, b) => (b.d > a.d ? b : a)); if (best.d >= 1.5) drops = [best]; }
+    drops = drops.map((j) => ({ t: j.t, build: Math.max(j.build, j.t - 16), strength: Math.min(1, 0.45 + j.d / 10) }));
+    return { segs, beats, drops };
+  }
+  function parseColor(s) {
+    s = (s || "").trim();
+    let m = s.match(/rgba?\(([^)]+)\)/);
+    if (m) return m[1].split(",").slice(0, 3).map((v) => parseFloat(v));
+    m = s.match(/^#([0-9a-f]{6})$/i);
+    if (m) return [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16));
+    return glowRgb;
+  }
+  function measureViz() {
+    if (!visible) return;
+    const rr = root.getBoundingClientRect();
+    if (settings.showInfo && cover.offsetWidth) {
+      const b = cover.getBoundingClientRect();
+      vc = { x: b.left - rr.left + b.width / 2, y: b.top - rr.top + b.height / 2, r: b.width / 2, dim: false };
+    } else {
+      vc = { x: W / 2, y: H / 2, r: Math.min(W, H) * 0.15, dim: true }; // lyrics-only: behind the lyrics, softer
+    }
+    root.style.setProperty("--fx", ((vc.x / Math.max(1, W)) * 100).toFixed(1) + "%");
+    root.style.setProperty("--fy", ((vc.y / Math.max(1, H)) * 100).toFixed(1) + "%");
+  }
+  function syncViz() {
+    const on = !!curUri && (settings.vizSongs || []).includes(curUri) && !reducedMotion.matches;
+    root.dataset.viz = on ? "1" : "0";
+    vizBtn.classList.toggle("on", on);
+    vizBtn.setAttribute("aria-checked", on ? "true" : "false");
+    glowRgb = parseColor(getComputedStyle(root).getPropertyValue("--ml-glow"));
+    if (!on) {
+      if (vizDrawn) { vctx.clearRect(0, 0, W, H); vizDrawn = false; }
+      for (const k of ["--kick", "--energy", "--shx", "--shy"]) root.style.removeProperty(k);
+      return;
+    }
+    setTimeout(measureViz, 60);
+    if (vizUri === curUri) return;
+    const uri = (vizUri = curUri);
+    viz = audioCache.get(uri) || null;
     lastBeat = -1;
-    if (!partyBeats) {
+    bars.fill(0);
+    if (!viz) {
       Promise.resolve(safe(() => Spicetify.getAudioData(uri), null))
-        .then((a) => { if (a && a.beats && a.beats.length) { audioCache.set(uri, a.beats); if (partyUri === uri) partyBeats = a.beats; } })
+        .then((a) => { if (a && a.segments && a.segments.length) { const p = prepAudio(a); audioCache.set(uri, p); if (vizUri === uri) viz = p; } })
         .catch(() => {});
     }
   }
-  function toggleParty() {
+  function toggleViz() {
     if (!curUri) return;
-    const list = (settings.partySongs || []).filter((u) => u !== curUri);
-    const on = !(settings.partySongs || []).includes(curUri);
+    const on = !(settings.vizSongs || []).includes(curUri);
+    const list = (settings.vizSongs || []).filter((u) => u !== curUri);
     if (on) list.unshift(curUri);
-    set("partySongs", list.slice(0, 300));
-    whisper(on ? "party mode ✦ for this song" : "party mode off");
+    set("vizSongs", list.slice(0, 300));
+    whisper(on ? "visualizer on for this song" : "visualizer off");
   }
-  function driveParty(dt, pos, playing) {
-    if (!partyOn()) return;
-    let hit = false, conf = 0.6;
-    if (partyBeats) {
-      const i = lastStartingBefore(partyBeats, pos / 1000);
-      if (i >= 0 && i !== lastBeat) { lastBeat = i; hit = true; conf = partyBeats[i].confidence || 0.5; }
-    } else {
-      const i = Math.floor(pos / 500);
-      if (i !== lastBeat) { lastBeat = i; hit = true; }
-    }
-    if (hit && playing) {
-      pulse = Math.max(pulse, 0.55 + 0.45 * Math.min(1, conf * 2));
-      if (conf > 0.3 || !partyBeats) { jx = (Math.random() - 0.5) * 5; jy = (Math.random() - 0.5) * 3.5; }
-      if (Math.random() < 0.4) {
-        const x = (settings.showInfo ? 0.4 : 0.2) * W + Math.random() * W * (settings.showInfo ? 0.55 : 0.6), y = H * (0.2 + Math.random() * 0.6);
-        sparks(x, y, ["255,150,220", "255,220,140", "150,255,210", "150,200,255", "210,150,255"], 6, 0.5);
+  const vizFlashEl = root.querySelector(".viz-flash");
+  function dropHit(strength) {
+    kick = 1;
+    shake = 10 + strength * 12;
+    afterDrop = 14;
+    vizFlashEl.classList.remove("go");
+    void vizFlashEl.offsetWidth;
+    vizFlashEl.classList.add("go");
+    for (let i = 0; i < 3; i++) waves.push({ life: -i * 0.12, a: 0.7, big: true });
+    burst(180 + Math.round(strength * 120));
+  }
+  function particle(speed, life) {
+    const a = Math.random() * 6.283, r0 = vc.r + 30;
+    vparts.push({ x: vc.x + Math.cos(a) * r0, y: vc.y + Math.sin(a) * r0, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed,
+      life: 0, max: life, w: 0.8 + Math.random() * 1.6, white: Math.random() < 0.35 });
+  }
+  function burst(n) { for (let i = 0; i < n && vparts.length < 700; i++) particle(320 + Math.random() * 760, 0.8 + Math.random() * 1.2); }
+
+  function driveViz(dt, posMs, playing) {
+    if (!vizOn() || !vc) return;
+    const t = posMs / 1000, now = performance.now() / 1000;
+    let amp = 0.4, pitches = null, bright = 0.5;
+    build = 0;
+    if (viz && viz.segs.length) {
+      const i = Math.max(0, lastStartingBefore(viz.segs, t)), s = viz.segs[i], nx = viz.segs[i + 1] || s;
+      const lt = t - s.start, mt = Math.max(0.001, s.loudness_max_time || 0.001);
+      const L = lt < mt ? s.loudness_start + (s.loudness_max - s.loudness_start) * (lt / mt)
+        : s.loudness_max + (nx.loudness_start - s.loudness_max) * Math.min(1, (lt - mt) / Math.max(0.01, s.duration - mt));
+      amp = Math.pow(Math.max(0, Math.min(1, (L + 36) / 32)), 1.3);
+      const f = Math.min(1, lt / Math.max(0.01, s.duration));
+      if (s.pitches) pitches = s.pitches.map((p, k) => p + (((nx.pitches || s.pitches)[k] ?? p) - p) * f);
+      bright = Math.max(0, Math.min(1, ((s.timbre && s.timbre[1]) || 0) / 120 + 0.5));
+      const b = lastStartingBefore(viz.beats, t);
+      if (b >= 0 && b !== lastBeat) {
+        if (playing && t - viz.beats[b].start < 0.15) {
+          const c = viz.beats[b].confidence ?? 0.5;
+          kick = Math.max(kick, 0.45 + 0.55 * Math.min(1, c * 1.6));
+          if (c > 0.3) waves.push({ life: 0, a: 0.18 + 0.35 * amp });
+        }
+        lastBeat = b;
       }
+      for (const d of viz.drops) {
+        if (playing && prevT < d.t && t >= d.t && t - prevT < 1) dropHit(d.strength);
+        if (t >= d.build && t < d.t) build = Math.max(build, (t - d.build) / (d.t - d.build));
+      }
+    } else {
+      // Analysis not available (yet): a steady 120 bpm and a gentle pseudo-spectrum
+      amp = 0.45 + 0.2 * Math.sin(now * 1.3);
+      const b = Math.floor(t * 2);
+      if (b !== lastBeat && playing) { lastBeat = b; kick = 0.8; waves.push({ life: 0, a: 0.3 }); }
     }
-    pulse *= Math.pow(0.03, dt);
-    jx *= Math.pow(0.002, dt);
-    jy *= Math.pow(0.002, dt);
-    const key = pulse.toFixed(3) + jx.toFixed(1) + jy.toFixed(1);
-    if (key === lastPulseKey) return;
-    lastPulseKey = key;
-    root.style.setProperty("--pulse", pulse.toFixed(3));
-    root.style.setProperty("--jx", jx.toFixed(1) + "px");
-    root.style.setProperty("--jy", jy.toFixed(1) + "px");
+    prevT = t;
+    if (!playing) amp *= 0.15;
+    energy += (amp - energy) * Math.min(1, dt * 4);
+    for (let k = 0; k < NB; k++) {
+      const pos = k / (NB - 1);
+      let pv = 0.5;
+      if (pitches) { const x = pos * 11, i0 = Math.floor(x), i1 = Math.min(11, i0 + 1); pv = pitches[i0] + (pitches[i1] - pitches[i0]) * (x - i0); }
+      const wob = 0.82 + 0.18 * Math.sin(now * (3 + (k % 7)) + k * 1.7);
+      let v = amp * (0.25 + 0.75 * pv) * (1 - 0.4 * pos + bright * 0.35 * pos) * wob + kick * Math.pow(1 - pos, 3) * 0.55;
+      v = Math.min(1.25, v * (1 + build * 0.3 + (afterDrop > 0 ? 0.15 : 0)));
+      bars[k] += (v - bars[k]) * Math.min(1, (v > bars[k] ? 0.5 : 0.1) * dt * 60);
+    }
+    kick *= Math.pow(0.02, dt);
+    shake *= Math.pow(0.006, dt);
+    spinA += dt * (0.25 + build * 3 + energy * 0.6);
+    spinB -= dt * (0.12 + build * 1.4);
+    afterDrop = Math.max(0, afterDrop - dt);
+    // Particles stream outward during high energy and for a while after a drop
+    if (playing && (energy > 0.72 || afterDrop > 0)) {
+      const rate = 40 * energy + (afterDrop > 0 ? 50 : 0);
+      for (let n = rate * dt + Math.random(); n >= 1 && vparts.length < 700; n--) particle(140 + Math.random() * 260, 1 + Math.random() * 0.9);
+    }
+    root.style.setProperty("--kick", kick.toFixed(3));
+    root.style.setProperty("--energy", energy.toFixed(3));
+    if (shake > 0.3) {
+      root.style.setProperty("--shx", ((Math.random() - 0.5) * shake).toFixed(1) + "px");
+      root.style.setProperty("--shy", ((Math.random() - 0.5) * shake).toFixed(1) + "px");
+      shook = true;
+    } else if (shook) {
+      root.style.setProperty("--shx", "0px");
+      root.style.setProperty("--shy", "0px");
+      shook = false;
+    }
+    drawViz(dt);
+  }
+
+  function drawViz(dt) {
+    const c = vc, R = c.r, [r, g, b] = glowRgb, A = c.dim ? 0.45 : 1;
+    const col = (a) => `rgba(${r},${g},${b},${a * A})`;
+    vctx.clearRect(0, 0, W, H);
+    vizDrawn = true;
+    vctx.globalCompositeOperation = "lighter";
+    // Halo
+    const halo = vctx.createRadialGradient(c.x, c.y, R * 0.92, c.x, c.y, R * 1.9);
+    halo.addColorStop(0, col(0));
+    halo.addColorStop(0.12, col(0.16 + energy * 0.3 + kick * 0.22 + build * 0.2));
+    halo.addColorStop(1, col(0));
+    vctx.fillStyle = halo;
+    vctx.beginPath();
+    vctx.arc(c.x, c.y, R * 1.9, 0, 6.283);
+    vctx.fill();
+    // Arc reactor: bright inner ring, segmented ring (spins faster during a build), fine counter-rotating ticks
+    vctx.lineCap = "butt";
+    for (const [w, a] of [[10 + kick * 10, 0.16], [2 + energy * 2 + kick * 2, 0.85]]) {
+      vctx.strokeStyle = a > 0.5 ? `rgba(255,255,255,${(0.45 + kick * 0.45) * A})` : col(a + kick * 0.2);
+      vctx.lineWidth = w;
+      vctx.beginPath();
+      vctx.arc(c.x, c.y, R + 4, 0, 6.283);
+      vctx.stroke();
+    }
+    vctx.strokeStyle = col(0.5 + build * 0.45 + kick * 0.2);
+    vctx.lineWidth = 3;
+    for (let s = 0; s < 12; s++) {
+      const a0 = spinA + (s * 6.283) / 12;
+      vctx.beginPath();
+      vctx.arc(c.x, c.y, R + 14, a0, a0 + (6.283 / 12) * 0.62);
+      vctx.stroke();
+    }
+    vctx.strokeStyle = col(0.3 + build * 0.3);
+    vctx.lineWidth = 1.2;
+    for (let s = 0; s < 48; s++) {
+      const a0 = spinB + (s * 6.283) / 48;
+      vctx.beginPath();
+      vctx.arc(c.x, c.y, R + 22, a0, a0 + 0.04);
+      vctx.stroke();
+    }
+    // Ring spectrum, mirrored left/right from the top
+    // Bars never run off the window: their length is capped by the space around the reactor
+    const room = Math.min(c.x, c.y, W - c.x, H - c.y) - (R + 30) - 10;
+    const r0 = R + 30, maxL = Math.max(28, Math.min(R * 0.55, room)), bw = ((Math.PI * r0) / NB) * 0.55;
+    vctx.lineCap = "round";
+    for (const [mult, style] of [[2.6, col(0.2)], [1, col(0.95)]]) {
+      vctx.strokeStyle = style;
+      vctx.lineWidth = bw * mult;
+      vctx.beginPath();
+      for (let k = 0; k < NB; k++) {
+        const len = 3 + bars[k] * maxL;
+        for (const side of [1, -1]) {
+          const th = -Math.PI / 2 + (side * (k + 0.5) * Math.PI) / NB, cs = Math.cos(th), sn = Math.sin(th);
+          vctx.moveTo(c.x + cs * r0, c.y + sn * r0);
+          vctx.lineTo(c.x + cs * (r0 + len), c.y + sn * (r0 + len));
+        }
+      }
+      vctx.stroke();
+    }
+    // Shockwaves on strong beats (bigger on drops)
+    for (let i = waves.length - 1; i >= 0; i--) {
+      const w = waves[i];
+      w.life += dt;
+      if (w.life < 0) continue;
+      const max = w.big ? 1.3 : 0.9;
+      if (w.life > max) { waves.splice(i, 1); continue; }
+      const k = w.life / max;
+      vctx.strokeStyle = w.big ? `rgba(255,255,255,${w.a * (1 - k) * A})` : col(w.a * (1 - k));
+      vctx.lineWidth = w.big ? 4 * (1 - k) + 1 : 2;
+      vctx.beginPath();
+      vctx.arc(c.x, c.y, r0 + k * R * (w.big ? 3 : 1.4), 0, 6.283);
+      vctx.stroke();
+    }
+    // Particles fly outward with short light trails
+    for (let i = vparts.length - 1; i >= 0; i--) {
+      const p = vparts[i];
+      p.life += dt;
+      if (p.life > p.max) { vparts.splice(i, 1); continue; }
+      p.vx *= Math.pow(0.5, dt);
+      p.vy *= Math.pow(0.5, dt);
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      const k = p.life / p.max;
+      vctx.strokeStyle = p.white ? `rgba(255,255,255,${(1 - k) * A})` : col(1 - k);
+      vctx.lineWidth = p.w;
+      vctx.beginPath();
+      vctx.moveTo(p.x - p.vx * 0.03, p.y - p.vy * 0.03);
+      vctx.lineTo(p.x, p.y);
+      vctx.stroke();
+    }
+    vctx.globalCompositeOperation = "source-over";
   }
 
   // Top layer: joint smoke (continuous), exhale clouds, smoke rings, ripples, raindrops, speed lines, sparks
@@ -1998,7 +2201,7 @@ canvas.ml-fx-top{position:absolute;inset:0;width:100%;height:100%;pointer-events
     driveParallax(dt, now / 1000);
     maybeShootingStar(dt);
     eggTick(dt, pos, playing);
-    driveParty(dt, pos, playing);
+    driveViz(dt, pos, playing);
     drawTop(dt, playing);
     const dur = getDuration() || 0;
     const frac = dur ? Math.round(Math.min(1, pos / dur) * 2000) / 2000 : 0;
@@ -2108,6 +2311,8 @@ canvas.ml-fx-top{position:absolute;inset:0;width:100%;height:100%;pointer-events
     setTheme: (id) => THEME[id] && set("theme", id),
     set: (k, v) => set(k, v),
     fx: () => ({ ...Object.fromEntries(Object.entries(fx).map(([k, v]) => [k, v.length])), regions: Object.keys(regions), emitters: emitters.length }),
+    viz: () => ({ on: vizOn(), hasAnalysis: !!viz, drops: viz ? viz.drops.map((d) => Math.round(d.t)) : [], energy: +energy.toFixed(2), kick: +kick.toFixed(2), particles: vparts.length, center: vc }),
+    _drop: () => vizOn() && vc && dropHit(1),
     _eggTick: (posMs) => eggTick(0.016, posMs, true), // replays the in-song egg timing at a given position (testing)
     _try: (name) => ({ exhale, downpour, lightning, petalShower, star: () => { shootIn = 0; }, flash: () => flashClass("egg-flash-car", 1600) }[name] || (() => {}))(),
     eggs: () => ({ clouds: eggFx.clouds.length, drops: eggFx.drops.length, streaks: eggFx.streaks.length, rings: eggFx.rings.length, sparks: eggFx.sparks.length, smoke: eggFx.smoke.length, classes: [...root.classList].filter((c) => c.startsWith("egg-")) }),
