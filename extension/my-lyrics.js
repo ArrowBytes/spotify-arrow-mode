@@ -19,6 +19,13 @@
   const isPlaying = () => safe(() => Spicetify.Player.isPlaying(), false);
   const getProgress = () => safe(() => Spicetify.Player.getProgress(), 0);
   const getDuration = () => safe(() => Spicetify.Player.getDuration(), 0);
+  // Small deterministic random generator (stable textures from a seed)
+  const seeded = (a) => () => {
+    a |= 0; a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
   const reducedMotion = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };
 
   // ---------- Themes (single source of truth) ----------
@@ -85,6 +92,8 @@
     artBlur: 5,            // painted themes: background blur (px)
     artDim: 0.42,          // painted themes: darkening (stronger behind the lyrics)
     artMotion: true,       // painted themes: slow camera drift + mouse parallax + breathing light
+    eggs: true,            // easter eggs on/off
+    partySongs: [],        // songs (URIs) with Party mode switched on
   };
   const settings = { ...DEFAULTS };
   try {
@@ -172,9 +181,13 @@ canvas.ml-fx{position:absolute;inset:0;width:100%;height:100%;pointer-events:non
   background:radial-gradient(ellipse 46% 58% at var(--lyr-x,60%) 50%,rgba(3,5,8,calc(var(--art-dim,.42) * 1.25)),rgba(3,5,8,calc(var(--art-dim,.42) * .6)) 72%,rgba(0,0,0,calc(var(--art-dim,.42) * .85)))}
 #ml-root[data-info="0"] .art-dim{--lyr-x:50%}
 #ml-root[data-art-motion="0"] :is(.art-kb,.art-light){animation:none}
-.cs-shoot{position:absolute;width:150px;height:1.5px;border-radius:1px;opacity:0;background:linear-gradient(90deg,#f1efff,rgba(241,239,255,0))}
-.cs-shoot.go{animation:cs-shoot 1.5s ease-out}
-@keyframes cs-shoot{0%{opacity:0;transform:rotate(-25deg) translateX(0)}15%{opacity:.85}100%{opacity:0;transform:rotate(-25deg) translateX(-460px)}}
+/* Shooting star: big and slow enough to click (a wish happens only if you click it) */
+.cs-shoot{position:absolute;width:30vmin;height:3px;border-radius:2px;opacity:0;pointer-events:none;
+  background:linear-gradient(90deg,#fff 0,rgba(228,222,255,.9) 5%,rgba(185,172,255,.35) 42%,rgba(185,172,255,0));filter:drop-shadow(0 0 6px rgba(205,195,255,.8))}
+.cs-shoot::before{content:"";position:absolute;left:-6px;top:50%;width:12px;height:12px;border-radius:50%;transform:translateY(-50%);
+  background:radial-gradient(circle,#fff 0 30%,rgba(222,216,255,.75) 55%,transparent 72%);box-shadow:0 0 16px 6px rgba(210,200,255,.55)}
+.cs-shoot.go{animation:cs-shoot 4.8s cubic-bezier(.35,.1,.6,.9)}
+@keyframes cs-shoot{0%{opacity:0;transform:rotate(-25deg) translateX(0)}10%{opacity:1}85%{opacity:.95}100%{opacity:0;transform:rotate(-25deg) translateX(-62vmin)}}
 
 /* ----- Toolbar and bottom controls: Default's neutral glass, in every theme ----- */
 .ml-toolbar,.ml-controls{transition:opacity .4s;background:rgba(0,0,0,.22);backdrop-filter:blur(14px);box-shadow:0 0 0 1px rgba(255,255,255,.08) inset}
@@ -386,47 +399,98 @@ canvas.ml-fx-top{position:absolute;inset:0;width:100%;height:100%;pointer-events
 .egg-whisper{position:absolute;left:50%;bottom:92px;transform:translateX(-50%);z-index:4;font-size:11px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;
   color:#fff;opacity:0;pointer-events:none;text-shadow:0 0 12px var(--ml-glow);transition:opacity .8s ease;white-space:nowrap}
 .egg-whisper.on{opacity:.65}
+#ml-root[data-eggs="0"] :is(.egg-cat,.egg-flyer,.egg-sat,.egg-moonlight,.egg-lampoff){display:none !important}
+/* Mary Jane */
 .mj-ember{transition:transform .4s ease}
-#ml-root.egg-flare .mj-ember{transform:scale(1.35);filter:brightness(1.7) saturate(1.2) !important}
+#ml-root.egg-flare .mj-ember{transform:scale(1.4);filter:brightness(1.8) saturate(1.2) !important}
 #ml-root.egg-clock420 .art-light.warm{filter:blur(calc(var(--art-blur,5px) + 4px)) brightness(1.5)}
 #ml-root.egg-clock420 .ml-brand::after{content:"· 4:20";margin-left:2px;opacity:.7}
-.egg-om{position:absolute;left:62%;top:46%;transform:translate(-50%,-50%);font-size:28vmin;line-height:1;color:transparent;pointer-events:none;
-  text-shadow:0 0 30px rgba(255,196,110,.55),0 0 3px rgba(255,226,180,.3);animation:egg-om 6s ease-in-out forwards}
+.egg-om{position:absolute;left:62%;top:47%;transform:translate(-50%,-50%);font-size:74vmin;line-height:1;pointer-events:none;color:rgba(255,222,170,.035);
+  text-shadow:0 0 50px rgba(255,196,110,.2),0 0 4px rgba(255,226,180,.12);animation:egg-om 9s ease-in-out forwards}
 #ml-root[data-info="0"] .egg-om{left:50%}
-@keyframes egg-om{0%{opacity:0;transform:translate(-50%,-50%) scale(.92)}30%{opacity:1}70%{opacity:.85}100%{opacity:0;transform:translate(-50%,-50%) scale(1.05)}}
+@keyframes egg-om{0%{opacity:0;transform:translate(-50%,-50%) scale(.96)}30%{opacity:1}70%{opacity:.9}100%{opacity:0;transform:translate(-50%,-50%) scale(1.03)}}
+/* Lo-Fi */
 .egg-cat{display:none;overflow:visible}
 #ml-root.egg-late .egg-cat{display:block}
 .egg-tail{transform-box:fill-box;transform-origin:0% 100%;animation:mk-sway 3.8s ease-in-out infinite alternate;--a:9deg}
 .egg-eyes{animation:egg-blink 7s steps(1) infinite}
 @keyframes egg-blink{0%,93%,97%,100%{opacity:1}94%,96%{opacity:0}}
 @keyframes mk-sway{from{transform:rotate(calc(-1 * var(--a,2deg)))}to{transform:rotate(var(--a,2deg))}}
-.art-light.warm{transition:filter 2s ease}
-#ml-root.ml-paused[data-theme="lofi"] .art-light.warm{filter:blur(calc(var(--art-blur,5px) + 4px)) brightness(.55)}
+.art-light.warm{transition:filter 1.6s ease}
+.art-bg{transition:filter 1.6s ease}
+.egg-moonlight,.egg-lampoff{opacity:0;transition:opacity 1.6s ease;pointer-events:none}
+.egg-moonlight{inset:0;mix-blend-mode:soft-light;
+  background:radial-gradient(ellipse 60% 75% at 28% 28%,rgba(150,180,255,.55),rgba(90,115,200,.3) 55%,rgba(40,55,120,.4))}
+.egg-lampoff{left:52%;top:30%;width:44%;height:52%;mix-blend-mode:multiply;
+  background:radial-gradient(ellipse 50% 50% at 40% 40%,rgba(20,22,48,.8),rgba(20,22,48,.35) 55%,transparent 75%)}
+#ml-root.ml-paused[data-theme="lofi"][data-eggs="1"] :is(.egg-moonlight,.egg-lampoff){opacity:1}
+#ml-root.ml-paused[data-theme="lofi"][data-eggs="1"] .art-light.warm{filter:blur(calc(var(--art-blur,5px) + 4px)) brightness(0)}
+#ml-root.ml-paused[data-theme="lofi"][data-eggs="1"] .art-bg{filter:blur(var(--art-blur,5px)) saturate(.55) brightness(.66) hue-rotate(-8deg)}
 .egg-flash{position:absolute;inset:0;mix-blend-mode:screen;opacity:0;pointer-events:none;
-  background:linear-gradient(180deg,rgba(225,232,255,.95),rgba(200,210,255,.35));animation:egg-flash 1.6s ease-out forwards}
-@keyframes egg-flash{0%{opacity:0}6%{opacity:.55}14%{opacity:.05}22%{opacity:.35}42%,100%{opacity:0}}
-.nc-beam{transform-box:fill-box;transform-origin:0 50%;transition:transform .25s ease,opacity .25s ease}
-#ml-root.egg-flash-car .nc-beam{transform:scaleX(2.2);opacity:1}
-.nc-tail{transition:opacity .4s ease}
-#ml-root.egg-brake .nc-tail{opacity:1}
-#ml-root.egg-nitro .ml-prog-fill{background:linear-gradient(90deg,transparent,rgba(255,130,40,.35) 40%,rgba(255,80,200,.75) 75%,#b5f6ff);box-shadow:0 0 14px rgba(255,100,200,.7)}
-#ml-root.egg-nitro .ml-prog-thumb{filter:drop-shadow(0 0 9px rgba(255,90,200,.9))}
-#ml-root.egg-nitro .nc-lane,#ml-root.egg-nitro[data-theme="neon"] .ml-prog-track::after{animation-duration:.25s}
+  background:radial-gradient(ellipse 80% 70% at 50% 25%,rgba(205,218,255,.65),rgba(170,190,255,.18) 55%,transparent 80%);animation:egg-flash 1.9s ease-out forwards}
+@keyframes egg-flash{0%{opacity:0}5%{opacity:.4}12%{opacity:.08}20%{opacity:.28}45%,100%{opacity:0}}
+/* Neon City */
+.nc-beam{transform-box:fill-box;transform-origin:0 50%;transition:transform .2s ease,opacity .2s ease}
+#ml-root.egg-flash-car .nc-beam{transform:scaleX(3.2) scaleY(1.6);opacity:1}
+#ml-root[data-theme="neon"] .ml-prog-track,#ml-root[data-theme="neon"] .ml-prog-fill,#ml-root[data-theme="neon"] .ml-controls{transition:box-shadow .25s ease,background .25s ease}
+#ml-root.egg-flash-car[data-theme="neon"] .ml-prog-track{box-shadow:inset 0 0 0 1px #c8fbff,0 0 18px 4px rgba(90,235,255,.9),0 0 46px 12px rgba(90,235,255,.4)}
+#ml-root.egg-flash-car[data-theme="neon"] .ml-prog-fill{background:linear-gradient(90deg,rgba(90,235,255,.4),#eaffff);box-shadow:0 0 16px rgba(160,245,255,.95)}
+#ml-root.egg-flash-car[data-theme="neon"] .ml-controls{box-shadow:0 0 0 1px rgba(140,240,255,.7) inset,0 0 34px rgba(80,230,255,.5)}
+.nc-tail{transform-box:fill-box;transform-origin:center;transition:opacity .4s ease,transform .4s ease}
+#ml-root.egg-brake .nc-tail{opacity:1;transform:scale(2.4)}
+#ml-root.egg-brake[data-theme="neon"] .ml-prog-track{box-shadow:inset 0 0 0 1px rgba(255,90,110,.8),0 0 16px 3px rgba(255,40,70,.75),0 0 40px 10px rgba(255,40,70,.3)}
+#ml-root.egg-brake[data-theme="neon"] .ml-prog-fill{background:linear-gradient(90deg,transparent,rgba(255,40,70,.45) 45%,#ff4a64);box-shadow:0 0 14px rgba(255,50,80,.85)}
+#ml-root.egg-brake[data-theme="neon"] .ml-controls{box-shadow:0 0 0 1px rgba(255,90,110,.5) inset,0 0 30px rgba(255,40,70,.35)}
+.nc-flame{display:none;transform-box:fill-box;transform-origin:100% 50%}
+#ml-root.egg-nitro .nc-flame{display:inline;animation:nc-flame .08s linear infinite alternate}
+@keyframes nc-flame{from{transform:scaleX(.7) scaleY(.85)}to{transform:scaleX(1.2) scaleY(1.05)}}
+#ml-root.egg-nitro .ml-prog-thumb svg{animation:nc-shake .07s linear infinite alternate}
+@keyframes nc-shake{from{transform:translate(0,-.7px)}to{transform:translate(.4px,.7px)}}
+#ml-root.egg-nitro[data-theme="neon"] .ml-prog-track{box-shadow:inset 0 0 0 1px #ffb0ec,0 0 18px 4px rgba(255,80,210,.8),0 0 44px 12px rgba(255,120,60,.3)}
+#ml-root.egg-nitro[data-theme="neon"] .ml-prog-track::after{animation-duration:.14s}
+#ml-root.egg-nitro[data-theme="neon"] .ml-prog-fill{background:linear-gradient(90deg,transparent,rgba(255,130,40,.45) 35%,rgba(255,80,210,.85) 75%,#ffe0f6);box-shadow:0 0 16px rgba(255,90,210,.9)}
+#ml-root.egg-nitro[data-theme="neon"] .ml-controls{box-shadow:0 0 0 1px rgba(255,140,230,.6) inset,0 0 36px rgba(255,80,210,.45)}
 .egg-flyer{left:-6%;top:22%;width:3vmin;height:2px;border-radius:2px;opacity:0;background:linear-gradient(90deg,transparent,#ffd6a0);box-shadow:0 0 8px #ffb070;
   animation:egg-fly 80s linear infinite}
 @keyframes egg-fly{0%,86%{transform:translateX(0);opacity:0}87%,99%{opacity:.9}100%{transform:translateX(115vw);opacity:0}}
+/* Cosmic */
 .egg-sat{left:-3%;top:16%;width:2px;height:2px;border-radius:50%;background:#fff;box-shadow:0 0 4px #fff;opacity:0;animation:egg-sat 140s linear infinite}
 @keyframes egg-sat{0%,80%{transform:translate(0,0);opacity:0}81%,99%{opacity:.8}100%{transform:translate(108vw,6vh);opacity:0}}
 .egg-ufo{position:absolute;top:13%;left:-8%;width:5.5vmin;opacity:.8;pointer-events:none;animation:egg-ufo 16s ease-in-out forwards}
 @keyframes egg-ufo{0%{transform:translate(0,0)}35%{transform:translate(42vw,3vh)}55%{transform:translate(52vw,2vh)}100%{transform:translate(122vw,-3vh)}}
+/* Zen */
 .zb-halo{transform-box:fill-box;transform-origin:center;transition:transform 2.5s ease,opacity 2.5s ease}
 #ml-root.egg-enlight .zb-halo{transform:scale(1.7)}
+/* Every theme */
 .ml-cover.egg-spin{animation:egg-spin 1.4s cubic-bezier(.3,.7,.2,1)}
 @keyframes egg-spin{from{transform:perspective(900px) rotateY(0)}to{transform:perspective(900px) rotateY(360deg)}}
-#ml-root.egg-konami .ml-brand span{background:linear-gradient(90deg,#ff8fd0,#ffd47a,#8affc8,#8acbff,#c88aff,#ff8fd0) 0 0/200% 100%;
-  -webkit-background-clip:text;background-clip:text;color:transparent;animation:egg-rb 2.4s linear infinite}
-@keyframes egg-rb{to{background-position:200% 0}}
-#ml-root.egg-konami .art-light{filter:blur(calc(var(--art-blur,5px) + 4px)) brightness(1.7) saturate(1.5)}
+
+/* ----- Party mode (per song): beat-synced pulse, shimmering colour, floating lines ----- */
+.ml-party{position:absolute;inset:0;pointer-events:none;z-index:1;mix-blend-mode:screen;display:none;
+  opacity:calc(var(--pulse,0) * .26);background:radial-gradient(ellipse 60% 62% at var(--lyr-x,60%) 50%,var(--ml-glow),transparent 72%)}
+#ml-root[data-info="0"] .ml-party{--lyr-x:50%}
+#ml-root[data-party="1"] .ml-party{display:block}
+#ml-root[data-party="1"] .ml-line.active{transform:scale(calc(1 + var(--pulse,0) * .05)) translate(var(--jx,0px),var(--jy,0px));transition:opacity .6s ease,filter .6s ease}
+#ml-root[data-party="1"] .ml-line.active .ml-g{opacity:calc(.5 + var(--pulse,0) * .5);animation:party-hue 5s linear infinite}
+@keyframes party-hue{to{filter:hue-rotate(360deg)}}
+#ml-root[data-party="1"] .ml-line:not(.active){animation:party-float 2.6s ease-in-out infinite alternate}
+#ml-root[data-party="1"] .ml-line:nth-child(odd):not(.active){animation-delay:-1.3s}
+@keyframes party-float{from{translate:0 3px}to{translate:0 -3px}}
+#ml-root[data-party="1"] .ml-cover{transform:scale(calc(1 + var(--pulse,0) * .025))}
+#ml-root[data-party="1"] .art-light{filter:blur(calc(var(--art-blur,5px) + 4px)) brightness(calc(1 + var(--pulse,0) * .7))}
+.ml-toolbar .ml-party-btn.on{background:linear-gradient(90deg,#ff9ad8,#ffd58a,#9affd2,#9ad0ff,#d39aff);color:#120a18;box-shadow:0 0 16px rgba(255,170,230,.55)}
+
+/* ----- Easter egg guide (Customize panel) ----- */
+.ml-guide{display:none;margin:6px 0 2px;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,.06);font-size:12px;line-height:1.5}
+.ml-guide.open{display:block}
+.ml-guide h4{margin:10px 0 4px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;opacity:.75}
+.ml-guide h4:first-child{margin-top:0}
+.ml-guide h4.here::after{content:" · current";opacity:.6}
+.ml-guide ul{margin:0;padding-left:16px}
+.ml-guide li{margin:2px 0;opacity:.85}
+.ml-guide b{font-weight:700;opacity:1}
+.ml-panel .ml-guide-btn{display:block;text-align:center;padding:7px;border-radius:10px;background:rgba(255,255,255,.08);font-weight:600;font-size:12px;margin-top:4px}
+.ml-panel .ml-guide-btn:hover{background:rgba(255,255,255,.16)}
 
 @media (prefers-reduced-motion:reduce){
   #ml-root :is(.art-kb,.art-light,.ml-prog *,.ml-bg *,.ml-aura){animation:none !important}
@@ -458,6 +522,7 @@ canvas.ml-fx-top{position:absolute;inset:0;width:100%;height:100%;pointer-events
   const sceneHost = el("div", "ml-scenes", root);
   const canvas = el("canvas", "ml-fx", root);
   el("div", "ml-shade", root);
+  el("div", "ml-party", root); // party mode: a glow that swells on the beat
   const brand = el("div", "ml-brand", root);
 
   // Toolbar: lyric display options are independent checkboxes
@@ -470,6 +535,11 @@ canvas.ml-fx-top{position:absolute;inset:0;width:100%;height:100%;pointer-events
     b.onclick = () => set(key, !settings[key]);
     return [key, b];
   });
+  const partyBtn = el("button", "ml-party-btn", toolbar);
+  partyBtn.textContent = "✦ Party";
+  partyBtn.title = "Party mode for this song (remembered per song)";
+  partyBtn.setAttribute("role", "checkbox");
+  partyBtn.onclick = () => toggleParty();
   el("div", "ml-sep", toolbar);
   const smaller = el("button", "", toolbar);
   smaller.textContent = "A−";
@@ -489,7 +559,7 @@ canvas.ml-fx-top{position:absolute;inset:0;width:100%;height:100%;pointer-events
     o.value = t.id;
     o.textContent = t.label;
   }
-  themeSelect.onchange = () => set("theme", themeSelect.value);
+  themeSelect.onchange = () => { set("theme", themeSelect.value); themeSelect.blur(); }; // give focus back so typed easter eggs work
   const customizeBtn = el("button", "", toolbar);
   customizeBtn.textContent = "Customize";
   customizeBtn.onclick = () => setPanel(!panelOpen);
@@ -606,6 +676,22 @@ canvas.ml-fx-top{position:absolute;inset:0;width:100%;height:100%;pointer-events
   section("Effects");
   slider("Floating lights & ambience", "particles", 0, 200, 5, (v) => (v ? String(v) : "Off"));
 
+  section("Easter eggs");
+  toggle("Easter eggs", "eggs");
+  const guideBtn = el("button", "ml-guide-btn", panel);
+  const guide = el("div", "ml-guide", panel);
+  const syncGuideBtn = () => { guideBtn.textContent = guide.classList.contains("open") ? "Hide the secrets" : "Show all the secrets"; };
+  guideBtn.onclick = () => { guide.classList.toggle("open"); renderGuide(); syncGuideBtn(); };
+  syncGuideBtn();
+  function renderGuide() {
+    if (!guide.classList.contains("open")) return;
+    // Current theme first, then everything else
+    const order = EGG_GUIDE.slice().sort((a, b) => (b[0] === settings.theme) - (a[0] === settings.theme));
+    guide.innerHTML = order.map(([id, title, items]) =>
+      `<h4 class="${id === settings.theme ? "here" : ""}">${title}</h4><ul>${items.map((t) => `<li>${t}</li>`).join("")}</ul>`).join("");
+  }
+  syncers.push(() => renderGuide());
+
   const reset = el("button", "ml-reset", panel);
   reset.textContent = "Reset to defaults";
   reset.onclick = () => { Object.assign(settings, DEFAULTS); save(); applySettings(); };
@@ -663,7 +749,9 @@ canvas.ml-fx-top{position:absolute;inset:0;width:100%;height:100%;pointer-events
     '<linearGradient id="mlnc-glass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9ff3ff" stop-opacity=".7"/><stop offset=".4" stop-color="#1b2a44"/><stop offset="1" stop-color="#0a0f1e"/></linearGradient>' +
     '<linearGradient id="mlnc-beam" x1="0" x2="1"><stop offset="0" stop-color="#eaffff" stop-opacity=".55"/><stop offset="1" stop-color="#eaffff" stop-opacity="0"/></linearGradient>' +
     '<radialGradient id="mlnc-rim"><stop offset="0" stop-color="#d8dde8"/><stop offset=".6" stop-color="#6b7080"/><stop offset="1" stop-color="#2a2c34"/></radialGradient>' +
+    '<linearGradient id="mlnc-flame" x1="1" y1="0" x2="0" y2="0"><stop offset="0" stop-color="#fff3c4"/><stop offset=".25" stop-color="#ffab3d"/><stop offset=".6" stop-color="#ff4fd8"/><stop offset="1" stop-color="#5ad8ff" stop-opacity="0"/></linearGradient>' +
     '<filter id="mlnc-blur" x="-20%" y="-200%" width="140%" height="500%"><feGaussianBlur stdDeviation="1.6"/></filter></defs>' +
+    '<g class="nc-flame"><path d="M5 16.6L-20 14.6Q-10 18.4 -22 21.6L5 20.4Z" fill="url(#mlnc-flame)"/><path d="M5 17.6L-8 17Q-3 18.6 -9 19.8L5 19.6Z" fill="#fffbe8"/></g>' +
     '<ellipse cx="40" cy="26.5" rx="33" ry="2.6" fill="#2fe0ff" opacity=".75" filter="url(#mlnc-blur)"/>' +
     '<path class="nc-beam" d="M76.5 15.5L100 11V22Z" fill="url(#mlnc-beam)"/>' +
     '<path d="M4 22L7.5 16.5Q13 13.4 24 12.4L34.5 7.2Q41 5 53 5.8L63 10.8Q73 11.8 76.5 15L77.6 20.4Q77.6 23.4 74.6 23.4H6.4Q4 23.4 4 22Z" fill="url(#mlnc-body)"/>' +
@@ -893,6 +981,7 @@ canvas.ml-fx-top{position:absolute;inset:0;width:100%;height:100%;pointer-events
     root.dataset.bg = s.bgStyle;
     root.dataset.theme = th.id;
     root.dataset.artMotion = s.artMotion && !reducedMotion.matches ? "1" : "0";
+    root.dataset.eggs = s.eggs ? "1" : "0";
     if (builtTheme !== th.id) buildTheme(th);
     const tc = themeColors[th.id] || {};
     const v = (k, val) => root.style.setProperty(k, val);
@@ -912,6 +1001,7 @@ canvas.ml-fx-top{position:absolute;inset:0;width:100%;height:100%;pointer-events
     infoBtn.textContent = s.showInfo ? "Lyrics only" : "Show info";
     infoBtn.title = s.showInfo ? "Hide album art and song info" : "Show album art and song info";
     themeSelect.value = th.id;
+    syncParty();
     syncers.forEach((f) => f());
     rows.forEach(([r, when]) => (r.style.display = when() ? "" : "none"));
     fxReset();
@@ -973,6 +1063,7 @@ canvas.ml-fx-top{position:absolute;inset:0;width:100%;height:100%;pointer-events
     titleEl.textContent = meta.title || item.name || "";
     artistEl.textContent = meta.artist_name || (item.artists || []).map((a) => a.name).join(", ");
     loadAlbumColors(uri, img);
+    syncParty();
 
     clearLines();
     if (!uri.startsWith("spotify:track:")) { msgEl.textContent = "No lyrics for this"; return; }
@@ -1277,12 +1368,12 @@ canvas.ml-fx-top{position:absolute;inset:0;width:100%;height:100%;pointer-events
         p.y += p.vy * dt;
         p.x += p.vx * dt + Math.sin(p.ph) * (kind === "leaf" ? 22 : 14) * dt;
         p.rot += p.vr * dt;
-        if (p.y > H + 20 || p.x > W + 20) { if (p.once) { p.dead = 1; continue; } spawn[kind](p, p.cfg, false); }
+        if (p.y > H + 20 || p.x > W + 20 || p.x < -40) { if (p.once) { p.dead = 1; continue; } spawn[kind](p, p.cfg, false); }
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.rotate(p.rot);
         ctx.scale(1, 0.35 + 0.65 * Math.abs(Math.cos(p.ph * 0.8)));
-        ctx.globalAlpha = kind === "leaf" ? 0.8 : 0.75;
+        ctx.globalAlpha = kind === "leaf" ? 0.8 : p.soft ? 0.55 : 0.75;
         ctx.fillStyle = `rgb(${p.c})`;
         ctx.beginPath();
         if (kind === "leaf") {
@@ -1361,14 +1452,15 @@ canvas.ml-fx-top{position:absolute;inset:0;width:100%;height:100%;pointer-events
 
   // =================== Easter eggs ===================
   // Small, theme-related surprises: lyric words, moments in a song, the time of day, typed words,
-  // double-clicks and a couple of secret clicks. Effects are one-off and clean themselves up.
+  // double-clicks and secret clicks. All switchable with the "Easter eggs" setting. Effects are one-off
+  // and clean themselves up. EGG_GUIDE (below) is the written list shown in the Customize panel.
   const EGG_CAT =
     '<svg class="egg-cat" viewBox="0 0 60 70" style="left:21%;top:70.6%;width:3.4%">' +
     '<g fill="#100c11"><path d="M30 66C14 66 10 54 14 42C17 33 22 29 22 25L19 10L27 18H33L41 10L38 25C38 29 43 33 46 42C50 54 46 66 30 66Z"/>' +
     '<path class="egg-tail" d="M44 63C57 63 59 50 52 44" stroke="#100c11" stroke-width="5" fill="none" stroke-linecap="round"/></g>' +
     '<g class="egg-eyes" fill="#f2c46a"><ellipse cx="25.5" cy="27.5" rx="1.7" ry="1.1"/><ellipse cx="34.5" cy="27.5" rx="1.7" ry="1.1"/></g></svg>';
   const EGG_SCENE = {
-    lofi: EGG_CAT + '<div class="egg-flash-zone" style="left:10%;top:2%;width:38%;height:68%"></div>',
+    lofi: EGG_CAT + '<div class="egg-flash-zone" style="left:10%;top:2%;width:38%;height:68%"></div><div class="egg-lampoff"></div><div class="egg-moonlight"></div>',
     neon: '<i class="egg-flyer"></i><i class="egg-flyer" style="top:31%;animation-duration:115s;animation-delay:-50s;background:linear-gradient(90deg,transparent,#9ff3ff);box-shadow:0 0 8px #4fe6ff"></i>',
     cosmic: '<i class="egg-sat"></i>',
   };
@@ -1384,9 +1476,53 @@ canvas.ml-fx-top{position:absolute;inset:0;width:100%;height:100%;pointer-events
     cosmic: /\b(stars?|sky|moon|space|galax\w*|planets?|universe|heaven\w*|comet|astronaut|orbit|mars|wish)\b/i,
     zen: /\b(peace\w*|calm|breathe?|love|flowers?|bloom\w*|moon|soul|spirit\w*|pray\w*|heart|roses?)\b/i,
   };
-  const eggFx = { rings: [], sparks: [], smoke: [] };
+  const EGG_GUIDE = [
+    ["all", "Every theme", [
+      "Type <b>arrow</b> for sparkles and a hello.",
+      "Click the <b>album cover</b> to flip it.",
+      "<b>Double-click</b> the background for a small burst of magic.",
+      "<b>✦ Party</b> (toolbar) turns the current song into a party song: the lyrics pulse to the beat. It remembers each song.",
+    ]],
+    ["maryjane", "Mary Jane", [
+      "Lyrics about <b>smoke, weed, high, blaze, roll</b>… someone exhales from the joint.",
+      "At <b>4:20</b> into a song, the ember flares and two smoke rings rise.",
+      "When the real time is <b>4:20</b>, the lamps glow brighter.",
+      "Type <b>om</b> for a giant, faint ॐ behind the lyrics.",
+      "Type <b>puff</b> or <b>pass</b> to blow a smoke ring. Double-click the scene to blow one there.",
+      "Now and then, a breeze sends leaves drifting down.",
+    ]],
+    ["lofi", "Lo-Fi", [
+      "Lyrics about <b>rain, storms, tears</b>… a short downpour on the window.",
+      "<b>Pause</b> and the desk lamp turns off; the room falls into moonlight.",
+      "Type <b>rain</b> for a downpour with lightning glowing outside.",
+      "<b>Double-click the window</b> to drop a big raindrop down the glass.",
+      "After <b>midnight</b>, a cat sits on the windowsill.",
+    ]],
+    ["neon", "Neon City", [
+      "Lyrics about <b>cars, driving, speed</b>… the headlights flash and the road lights up.",
+      "In the <b>last 10 seconds</b>, the brake lights glow and the road turns red.",
+      "Type <b>nitro</b> for a 5-second boost.",
+      "<b>Double-click</b> for neon sparks. Watch the skyline for flying cars.",
+    ]],
+    ["cosmic", "Cosmic", [
+      "Lyrics about <b>stars, moon, sky, space</b>… a shooting star crosses the sky.",
+      "<b>Click a shooting star</b> while it's flying to make a wish.",
+      "Type <b>wish</b> to call one, or <b>ufo</b> for a visitor.",
+      "When a song ends, the comet bursts into stardust. A satellite passes now and then.",
+    ]],
+    ["zen", "Zen Night", [
+      "Lyrics about <b>peace, love, moon, flowers</b>… petals drift in from the side.",
+      "As a song finishes, the Buddha's halo grows.",
+      "Type <b>zen</b> or <b>om</b> for ripples on the pond. Double-click to make your own.",
+      "Every so often, something stirs the pond.",
+    ]],
+  ];
+
+  const eggFx = { rings: [], sparks: [], smoke: [], clouds: [], streaks: [], drops: [] };
   const eggCool = {};
   let fired = {}, eggUri = null, prevPos = 0, nextAmbient = 35, lastEggLine = -1, topHad = false, whisperTimer = 0;
+  let stormUntil = 0, stormAcc = 0, nitroUntil = 0, streakAcc = 0;
+  const eggsOn = () => settings.eggs && !reducedMotion.matches;
   const cooled = (k, s) => { const n = performance.now(); if (eggCool[k] && n - eggCool[k] < s * 1000) return false; eggCool[k] = n; return true; };
   function whisper(t) {
     whisperEl.textContent = t;
@@ -1394,41 +1530,112 @@ canvas.ml-fx-top{position:absolute;inset:0;width:100%;height:100%;pointer-events
     clearTimeout(whisperTimer);
     whisperTimer = setTimeout(() => whisperEl.classList.remove("on"), 3200);
   }
-  const flashClass = (c, ms) => { root.classList.add(c); setTimeout(() => root.classList.remove(c), ms); };
+  const flashClass = (c, ms) => { root.classList.add(c); clearTimeout(flashClass[c]); flashClass[c] = setTimeout(() => root.classList.remove(c), ms); };
   const emberPoint = () => (progRect ? [progRect.x + lastFrac * (progRect.w - 26), progRect.y + progRect.h / 2 - 3] : null);
   const smokeRing = (x, y) => eggFx.rings.push({ x, y, life: 0, max: 3.6, vy: -24 });
-  const ripple = (x, y) => eggFx.rings.push({ x, y, life: 0, max: 2.8, flat: true });
+  // Pond ripples: three concentric rings each, so they read clearly on the water
+  const ripple = (x, y) => { for (let i = 0; i < 3; i++) eggFx.rings.push({ x, y, life: -i * 0.45, max: 3.2, flat: true }); };
   function sparks(x, y, cols, n = 16, spread = 1) {
     for (let i = 0; i < n; i++) {
       const a = Math.random() * 6.283, v = (20 + Math.random() * 60) * spread;
       eggFx.sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 20, life: 0, max: 0.9 + Math.random() * 0.9, c: cols[i % cols.length], s: 1 + Math.random() * 1.6 });
     }
   }
-  function puff(x, y, n = 8) {
-    for (let i = 0; i < n; i++) {
-      const ox = x + (Math.random() - 0.5) * 6;
-      eggFx.smoke.push({ x: ox, y, x0: ox, vy: -(14 + Math.random() * 14), s: 3 + Math.random() * 3, a: 0.32, life: 0, max: 3 + Math.random() * 2, ph: Math.random() * 6.28 });
+  // Neon sparks: bright streaks with a glow and a little gravity, like a welding spark shower
+  function neonSparks(x, y) {
+    const cols = ["120,240,255", "255,92,220", "255,255,255", "190,140,255"];
+    for (let i = 0; i < 26; i++) {
+      const a = Math.random() * 6.283, v = 120 + Math.random() * 240;
+      eggFx.sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, life: 0, max: 0.5 + Math.random() * 0.6, c: cols[i % cols.length], streak: true });
     }
+  }
+  // Soft, lumpy cloud puffs (several overlapping blobs per sprite) so smoke has volume rather than looking flat
+  const cloudSprites = [0, 1, 2].map((k) => {
+    const c = document.createElement("canvas");
+    c.width = c.height = 128;
+    const g = c.getContext("2d");
+    const r = seeded(101 + k);
+    for (let i = 0; i < 16; i++) {
+      const x = 64 + (r() - 0.5) * 60, y = 64 + (r() - 0.5) * 50, rad = 14 + r() * 30, a = 0.07 + r() * 0.12, tone = 196 + Math.round(r() * 30);
+      const gr = g.createRadialGradient(x, y, 0, x, y, rad);
+      gr.addColorStop(0, `rgba(${tone},${tone - 3},${tone - 8},${a})`);
+      gr.addColorStop(1, `rgba(${tone},${tone - 3},${tone - 8},0)`);
+      g.fillStyle = gr;
+      g.beginPath();
+      g.arc(x, y, rad, 0, 6.283);
+      g.fill();
+    }
+    g.globalCompositeOperation = "destination-in";
+    const m = g.createRadialGradient(64, 64, 22, 64, 64, 64);
+    m.addColorStop(0, "rgba(0,0,0,1)");
+    m.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = m;
+    g.fillRect(0, 0, 128, 128);
+    return c;
+  });
+  // Mary Jane: an exhale blown out of the joint's burning (left) end: a billowing cloud that drifts left and up
+  function exhale() {
+    const start = emberPoint();
+    if (!start) return;
+    flashClass("egg-flare", 2000);
+    let n = 0;
+    const iv = setInterval(() => {
+      const p = emberPoint() || start;
+      // Strong at first, tapering off, like a real exhale; each puff spreads, thins and drifts on its own
+      const strength = 1 - n / 22;
+      for (let i = 0; i < 3; i++) {
+        eggFx.clouds.push({ x: p[0] - 3, y: p[1] - 2, vx: -(30 + Math.random() * 130) * (0.5 + strength), vy: -(8 + Math.random() * 40) * (0.6 + strength * 0.6),
+          s: 8 + Math.random() * 8, grow: 34 + Math.random() * 46, rot: Math.random() * 6.28, vr: (Math.random() - 0.5) * 0.4,
+          a: (0.13 + Math.random() * 0.1) * (0.6 + strength * 0.6), life: 0, max: 5.5 + Math.random() * 2.5, spr: cloudSprites[(n + i) % 3] });
+      }
+      if (++n >= 22) clearInterval(iv);
+    }, 70);
   }
   const oneOff = (list, kind, cfg, n, stagger) => { for (let i = 0; i < n; i++) { const p = { cfg, once: true }; spawn[kind](p, cfg, false); p.wait = i * stagger; list.push(p); } };
   const breeze = () => oneOff(fx.leaves, "leaf", THEME.maryjane.fx.leaves, 4, 0.5);
-  const petalShower = () => oneOff(fx.petals, "petal", THEME.zen.fx.petals, 6, 0.4);
-  function rainBurst() {
-    const cfg = THEME.lofi.fx.rain;
-    for (let i = 0; i < 50; i++) { const p = { cfg, once: true }; spawn.rain(p, cfg, false); p.y -= Math.random() * 220; fx.rain.push(p); }
+  // Zen: a few petals drift in from one side, softly
+  function petalShower() {
+    const cfg = THEME.zen.fx.petals, fromRight = Math.random() < 0.5;
+    for (let i = 0; i < 6; i++) {
+      const p = { cfg, once: true };
+      spawn.petal(p, cfg, false);
+      p.x = fromRight ? W + 12 : -12;
+      p.y = H * (0.08 + Math.random() * 0.45);
+      p.vx = (fromRight ? -1 : 1) * (22 + Math.random() * 16);
+      p.vy = 10 + Math.random() * 10;
+      p.wait = i * 0.55;
+      p.soft = true;
+      fx.petals.push(p);
+    }
   }
+  // Lo-Fi: 5 seconds of heavier rain on the glass (spawned over time, so it starts and stops naturally)
+  const downpour = () => { stormUntil = performance.now() + 5000; };
   function lightning() {
     const z = sceneEl && sceneEl.querySelector(".egg-flash-zone");
     if (!z) return;
     const f = el("div", "egg-flash", z);
-    setTimeout(() => f.remove(), 1700);
+    setTimeout(() => f.remove(), 2000);
+  }
+  function bigDrop(x, y) {
+    const R = regions.win;
+    if (!R || eggFx.drops.length > 6) return;
+    eggFx.drops.push({ x, y, x0: x, v: 0, r: 5 + Math.random() * 1.5, life: 0, trail: [], bottom: R.y + R.h, ph: Math.random() * 6.28 });
   }
   function ufo() { const u = el("div", "egg-ufo", sceneHost); u.innerHTML = UFO_SVG; setTimeout(() => u.remove(), 16500); }
-  function om() { const o = el("div", "egg-om", sceneHost); o.textContent = "ॐ"; setTimeout(() => o.remove(), 6200); }
+  function om() { const o = el("div", "egg-om", sceneHost); o.textContent = "ॐ"; setTimeout(() => o.remove(), 9200); }
   function pondRipples(n) {
     const R = regions.pond;
     if (!R) return;
-    for (let i = 0; i < n; i++) setTimeout(() => ripple(R.x + R.w * (0.2 + 0.6 * Math.random()), R.y + R.h * (0.35 + 0.5 * Math.random())), i * 600);
+    for (let i = 0; i < n; i++) setTimeout(() => ripple(R.x + R.w * (0.2 + 0.6 * Math.random()), R.y + R.h * (0.35 + 0.5 * Math.random())), i * 700);
+  }
+  // Cosmic: is the click on the shooting star (its line, or close to its head)?
+  function onShootingStar(cx, cy) {
+    if (!shootEl || !shootEl.classList.contains("go")) return null;
+    const b = shootEl.getBoundingClientRect();
+    const ax = b.left, ay = b.bottom, bx = b.right, by = b.top; // rotated -25deg: head at bottom-left
+    const dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((cx - ax) * dx + (cy - ay) * dy) / (dx * dx + dy * dy || 1)));
+    const d = Math.hypot(cx - (ax + t * dx), cy - (ay + t * dy));
+    return d < 26 || Math.hypot(cx - ax, cy - ay) < 40 ? [ax, ay] : null;
   }
 
   // Lyric words: when a line with a theme word is sung
@@ -1436,19 +1643,26 @@ canvas.ml-fx-top{position:absolute;inset:0;width:100%;height:100%;pointer-events
     if (i === lastEggLine) return;
     lastEggLine = i;
     const th = settings.theme, re = LYRIC_EGGS[th], text = lines[i] && lines[i].text;
-    if (!re || reducedMotion.matches || !text || !re.test(text) || !cooled("lyric", 7)) return;
-    if (th === "maryjane") { const p = emberPoint(); flashClass("egg-flare", 1600); if (p) puff(p[0], p[1] - 4, 10); }
-    else if (th === "lofi") { rainBurst(); if (/thunder|storm/i.test(text)) lightning(); }
-    else if (th === "neon") flashClass("egg-flash-car", 1400);
+    if (!eggsOn() || !re || !text || !re.test(text) || !cooled("lyric", 7)) return;
+    if (th === "maryjane") exhale();
+    else if (th === "lofi") { downpour(); if (/thunder|storm/i.test(text)) lightning(); }
+    else if (th === "neon") flashClass("egg-flash-car", 1600);
     else if (th === "cosmic") shootIn = 0;
     else if (th === "zen") petalShower();
   }
 
   // Moments in the song, plus a rare ambient touch every minute or so
   function eggTick(dt, pos, playing) {
-    if (reducedMotion.matches) return;
     if (curUri !== eggUri) { eggUri = curUri; fired = {}; prevPos = pos; }
+    if (!eggsOn()) {
+      for (const c of ["egg-brake", "egg-enlight"]) root.classList.remove(c);
+      prevPos = pos;
+      return;
+    }
     const th = settings.theme, dur = getDuration() || 0;
+    // Re-arm one-time moments when you go back before them
+    if (pos < 255000) fired.t420 = 0;
+    if (dur && pos / dur < 0.9) fired.comet = 0;
     if (th === "maryjane" && !fired.t420 && prevPos < 260000 && pos >= 260000 && pos - prevPos < 2000) {
       fired.t420 = 1;
       flashClass("egg-flare", 2600);
@@ -1479,80 +1693,162 @@ canvas.ml-fx-top{position:absolute;inset:0;width:100%;height:100%;pointer-events
   // Time of day
   function clockEggs() {
     const d = new Date(), h = d.getHours(), m = d.getMinutes();
-    const t420 = settings.theme === "maryjane" && h % 12 === 4 && m === 20;
+    const t420 = eggsOn() && settings.theme === "maryjane" && h % 12 === 4 && m === 20;
     if (t420 && !root.classList.contains("egg-clock420")) whisper("it's 4:20");
     root.classList.toggle("egg-clock420", t420);
     root.classList.toggle("egg-late", h < 5); // Lo-Fi: a cat appears on the windowsill after midnight
   }
   setInterval(() => { if (visible) clockEggs(); }, 20000);
 
-  // Typed words (and the Konami code)
-  let typed = "", konami = [];
-  const KONAMI = ["ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowLeft", "ArrowRight", "ArrowLeft", "ArrowRight", "b", "a"];
+  // Typed words
+  let typed = "";
   function onEggKey(e) {
-    if (reducedMotion.matches || (e.target && /INPUT|SELECT|TEXTAREA/.test(e.target.tagName))) return;
-    konami = konami.concat(e.key).slice(-10);
-    if (konami.join() === KONAMI.join()) { konami = []; flashClass("egg-konami", 9000); whisper("↑↑↓↓←→←→BA"); return; }
-    if (e.key.length !== 1) return;
+    if (!eggsOn() || (e.target && /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) || e.key.length !== 1 || e.metaKey || e.ctrlKey) return;
     typed = (typed + e.key.toLowerCase()).slice(-12);
     const th = settings.theme, has = (w) => typed.endsWith(w);
     const hit = (fn) => { typed = ""; fn(); };
     if (has("arrow")) hit(() => { sparks(90, 30, ["255,255,255", "255,220,160", "200,180,255"], 26); whisper("hey Arrow ✦"); });
     else if (th === "maryjane" && has("om")) hit(om);
     else if (th === "maryjane" && (has("puff") || has("pass"))) hit(() => { const p = emberPoint(); if (p) smokeRing(p[0], p[1] - 6); });
-    else if (th === "lofi" && has("rain")) hit(() => { rainBurst(); lightning(); setTimeout(lightning, 2600); });
-    else if (th === "neon" && has("nitro")) hit(() => { flashClass("egg-nitro", 5000); flashClass("egg-flash-car", 1400); whisper("nitro"); });
+    else if (th === "lofi" && has("rain")) hit(() => { downpour(); lightning(); setTimeout(lightning, 2600); });
+    else if (th === "neon" && has("nitro")) hit(() => { nitroUntil = performance.now() + 5000; flashClass("egg-nitro", 5000); flashClass("egg-flash-car", 1200); whisper("nitro"); });
     else if (th === "cosmic" && has("ufo")) hit(ufo);
     else if (th === "cosmic" && has("wish")) hit(() => { shootIn = 0; });
-    else if (th === "zen" && (has("zen") || has("om"))) hit(() => { pondRipples(3); petalShower(); });
+    else if (th === "zen" && (has("zen") || has("om"))) hit(() => pondRipples(3));
   }
 
   // Double-click on the scene (not on lyrics or controls)
   root.addEventListener("dblclick", (e) => {
-    if (reducedMotion.matches || e.target.closest(".ml-line,.ml-toolbar,.ml-controls,.ml-panel,.ml-cover")) return;
+    if (!eggsOn() || e.target.closest(".ml-line,.ml-toolbar,.ml-controls,.ml-panel,.ml-cover")) return;
     const rr = root.getBoundingClientRect(), x = e.clientX - rr.left, y = e.clientY - rr.top, th = settings.theme;
     if (th === "maryjane") smokeRing(x, y);
     else if (th === "lofi") {
       const R = regions.win;
-      if (R && x > R.x && x < R.x + R.w && y > R.y && y < R.y + R.h && fx.drops.length < 20) {
-        const cfg = THEME.lofi.fx.drops, p = { cfg };
-        spawn.drop(p, cfg, false);
-        Object.assign(p, { x, y, hold: 0.3, r: 2.6 });
-        fx.drops.push(p);
-      } else sparks(x, y, ["255,214,160", "255,190,150"], 10, 0.6);
-    } else if (th === "neon") sparks(x, y, ["80,230,255", "255,92,220"], 18);
+      if (R && x > R.x && x < R.x + R.w && y > R.y && y < R.y + R.h) bigDrop(x, y);
+    } else if (th === "neon") neonSparks(x, y);
     else if (th === "cosmic") sparks(x, y, ["255,255,255", "210,200,255"], 16, 0.8);
     else if (th === "zen") ripple(x, y);
     else sparks(x, y, ["255,255,255", "230,210,255"], 14, 0.7);
   });
 
-  // Secret clicks: the album cover flips; catching a shooting star makes a wish
+  // Secret clicks: the album cover flips; clicking a shooting star makes a wish
   root.addEventListener("click", (e) => {
+    if (!eggsOn()) return;
     if (e.target === cover) { cover.classList.remove("egg-spin"); void cover.offsetWidth; cover.classList.add("egg-spin"); return; }
-    if (settings.theme === "cosmic" && shootEl && shootEl.classList.contains("go")) {
-      const b = shootEl.getBoundingClientRect();
-      if (Math.hypot(e.clientX - (b.left + b.width / 2), e.clientY - (b.top + b.height / 2)) < 140) {
+    if (settings.theme === "cosmic") {
+      const head = onShootingStar(e.clientX, e.clientY);
+      if (head) {
         const rr = root.getBoundingClientRect();
-        sparks(e.clientX - rr.left, e.clientY - rr.top, ["255,255,255", "210,200,255", "255,230,180"], 24);
+        sparks(head[0] - rr.left, head[1] - rr.top, ["255,255,255", "210,200,255", "255,230,180"], 30, 1.2);
+        shootEl.classList.remove("go");
         whisper("wish made ✦");
       }
     }
   });
 
-  // Top layer: the joint's smoke (continuous), smoke rings, ripples, sparks
+  // =================== Party mode ===================
+  // A per-song toggle: lyrics pulse to the beat (Spotify's beat data when available, otherwise a steady
+  // 120 bpm), the current line shimmers through colours and vibrates on strong beats, other lines float,
+  // the scene's light swells, and sparkles pop around the lyrics.
+  const audioCache = new Map();
+  let partyBeats = null, partyUri = null, pulse = 0, jx = 0, jy = 0, lastBeat = -1, lastPulseKey = "";
+  const partyOn = () => root.dataset.party === "1";
+  const lastStartingBefore = (arr, t) => {
+    let lo = 0, hi = arr.length - 1, ans = -1;
+    while (lo <= hi) { const m = (lo + hi) >> 1; if (arr[m].start <= t) { ans = m; lo = m + 1; } else hi = m - 1; }
+    return ans;
+  };
+  function syncParty() {
+    const on = !!curUri && (settings.partySongs || []).includes(curUri) && !reducedMotion.matches;
+    root.dataset.party = on ? "1" : "0";
+    partyBtn.classList.toggle("on", on);
+    partyBtn.setAttribute("aria-checked", on ? "true" : "false");
+    if (!on) { pulse = 0; root.style.setProperty("--pulse", 0); return; }
+    if (partyUri === curUri) return;
+    const uri = (partyUri = curUri);
+    partyBeats = audioCache.get(uri) || null;
+    lastBeat = -1;
+    if (!partyBeats) {
+      Promise.resolve(safe(() => Spicetify.getAudioData(uri), null))
+        .then((a) => { if (a && a.beats && a.beats.length) { audioCache.set(uri, a.beats); if (partyUri === uri) partyBeats = a.beats; } })
+        .catch(() => {});
+    }
+  }
+  function toggleParty() {
+    if (!curUri) return;
+    const list = (settings.partySongs || []).filter((u) => u !== curUri);
+    const on = !(settings.partySongs || []).includes(curUri);
+    if (on) list.unshift(curUri);
+    set("partySongs", list.slice(0, 300));
+    whisper(on ? "party mode ✦ for this song" : "party mode off");
+  }
+  function driveParty(dt, pos, playing) {
+    if (!partyOn()) return;
+    let hit = false, conf = 0.6;
+    if (partyBeats) {
+      const i = lastStartingBefore(partyBeats, pos / 1000);
+      if (i >= 0 && i !== lastBeat) { lastBeat = i; hit = true; conf = partyBeats[i].confidence || 0.5; }
+    } else {
+      const i = Math.floor(pos / 500);
+      if (i !== lastBeat) { lastBeat = i; hit = true; }
+    }
+    if (hit && playing) {
+      pulse = Math.max(pulse, 0.55 + 0.45 * Math.min(1, conf * 2));
+      if (conf > 0.3 || !partyBeats) { jx = (Math.random() - 0.5) * 5; jy = (Math.random() - 0.5) * 3.5; }
+      if (Math.random() < 0.4) {
+        const x = (settings.showInfo ? 0.4 : 0.2) * W + Math.random() * W * (settings.showInfo ? 0.55 : 0.6), y = H * (0.2 + Math.random() * 0.6);
+        sparks(x, y, ["255,150,220", "255,220,140", "150,255,210", "150,200,255", "210,150,255"], 6, 0.5);
+      }
+    }
+    pulse *= Math.pow(0.03, dt);
+    jx *= Math.pow(0.002, dt);
+    jy *= Math.pow(0.002, dt);
+    const key = pulse.toFixed(3) + jx.toFixed(1) + jy.toFixed(1);
+    if (key === lastPulseKey) return;
+    lastPulseKey = key;
+    root.style.setProperty("--pulse", pulse.toFixed(3));
+    root.style.setProperty("--jx", jx.toFixed(1) + "px");
+    root.style.setProperty("--jy", jy.toFixed(1) + "px");
+  }
+
+  // Top layer: joint smoke (continuous), exhale clouds, smoke rings, ripples, raindrops, speed lines, sparks
   function drawTop(dt, playing) {
+    const now = performance.now();
     if (settings.theme === "maryjane" && progRect && fxAmount() && visible) {
       // Many small overlapping puffs make one continuous ribbon; a shared slow phase makes it curl as a whole
       jointAcc += dt * (playing ? 18 : 5);
       const p = emberPoint();
-      const ph = performance.now() / 1000 * 0.9;
+      const ph = (now / 1000) * 0.9;
       while (jointAcc > 1) {
         jointAcc--;
         eggFx.smoke.push({ x: p[0], y: p[1], x0: p[0] + (Math.random() - 0.5) * 1.5, vy: -(15 + Math.random() * 7), s: 3.2 + Math.random(), a: 0.2 + Math.random() * 0.07,
           life: 0, max: 3.6 + Math.random() * 1.4, ph: ph + Math.random() * 0.5, wisp: true });
       }
     }
-    const any = eggFx.smoke.length || eggFx.rings.length || eggFx.sparks.length;
+    // Lo-Fi downpour: heavier, brighter streaks on the glass for a few seconds
+    if (now < stormUntil && fx.rain.length) {
+      stormAcc += dt * 170;
+      const cfg = THEME.lofi.fx.rain;
+      while (stormAcc > 1) {
+        stormAcc--;
+        const r = { cfg, once: true };
+        spawn.rain(r, cfg, false);
+        r.a = 0.14 + Math.random() * 0.16;
+        r.len = 18 + Math.random() * 22;
+        r.vy *= 1.25;
+        fx.rain.push(r);
+      }
+    }
+    // Neon nitro: speed lines rushing past the road
+    if (now < nitroUntil && progRect) {
+      streakAcc += dt * 55;
+      while (streakAcc > 1) {
+        streakAcc--;
+        eggFx.streaks.push({ x: progRect.x + progRect.w + 30 + Math.random() * 80, y: progRect.y + progRect.h / 2 + (Math.random() - 0.5) * 50,
+          len: 30 + Math.random() * 70, v: 900 + Math.random() * 600, c: Math.random() < 0.5 ? "120,240,255" : "255,92,220", life: 0, max: 0.9 });
+      }
+    }
+    const any = eggFx.smoke.length || eggFx.rings.length || eggFx.sparks.length || eggFx.clouds.length || eggFx.streaks.length || eggFx.drops.length;
     if (!any && !topHad) return;
     topHad = !!any;
     tctx.clearRect(0, 0, W, H);
@@ -1567,18 +1863,37 @@ canvas.ml-fx-top{position:absolute;inset:0;width:100%;height:100%;pointer-events
       tctx.globalAlpha = s.a * Math.min(1, s.life * 3) * (1 - k) * (1 - k);
       tctx.drawImage(smokeSprites.joint, s.x - s.s / 2, s.y - s.s / 2, s.s, s.s);
     }
+    for (let i = eggFx.clouds.length - 1; i >= 0; i--) {
+      const c = eggFx.clouds[i];
+      c.life += dt;
+      if (c.life > c.max) { eggFx.clouds.splice(i, 1); continue; }
+      const k = c.life / c.max;
+      c.vx *= Math.pow(0.35, dt);
+      c.vy = c.vy * Math.pow(0.6, dt) - 6 * dt; // drag, then a slow buoyant rise
+      c.x += c.vx * dt;
+      c.y += c.vy * dt;
+      c.s += c.grow * dt * (1 - k * 0.5);
+      c.rot += c.vr * dt;
+      tctx.save();
+      tctx.translate(c.x, c.y);
+      tctx.rotate(c.rot);
+      tctx.globalAlpha = c.a * Math.min(1, c.life * 5) * Math.pow(1 - k, 1.6);
+      tctx.drawImage(c.spr, -c.s / 2, -c.s / 2, c.s, c.s);
+      tctx.restore();
+    }
     for (let i = eggFx.rings.length - 1; i >= 0; i--) {
       const r = eggFx.rings[i];
       r.life += dt;
+      if (r.life <= 0) continue;
       if (r.life > r.max) { eggFx.rings.splice(i, 1); continue; }
       const k = r.life / r.max;
       tctx.beginPath();
       if (r.flat) {
-        tctx.globalAlpha = 0.55 * (1 - k) * Math.min(1, r.life * 4);
-        tctx.strokeStyle = "rgb(235,240,255)";
-        tctx.lineWidth = 1.2;
-        const rad = 4 + 64 * k;
-        tctx.ellipse(r.x, r.y, rad, rad * 0.28, 0, 0, 6.283);
+        tctx.globalAlpha = 0.7 * (1 - k) * Math.min(1, r.life * 4);
+        tctx.strokeStyle = "rgb(225,238,255)";
+        tctx.lineWidth = 1.6;
+        const rad = 6 + 90 * k;
+        tctx.ellipse(r.x, r.y, rad, rad * 0.3, 0, 0, 6.283);
       } else {
         r.y += r.vy * dt;
         r.x += Math.sin(r.life * 1.3) * 0.3;
@@ -1590,16 +1905,78 @@ canvas.ml-fx-top{position:absolute;inset:0;width:100%;height:100%;pointer-events
       }
       tctx.stroke();
     }
+    // Lo-Fi big raindrops: cling for a moment, then slide down the glass leaving a beaded trail
+    for (let i = eggFx.drops.length - 1; i >= 0; i--) {
+      const d = eggFx.drops[i];
+      d.life += dt;
+      if (d.life > 0.35) d.v = Math.min(240, d.v + 180 * dt);
+      d.y += d.v * dt;
+      d.x = d.x0 + Math.sin(d.life * 3 + d.ph) * 2.5;
+      if (d.v > 0 && (!d.trail.length || d.y - d.trail[d.trail.length - 1][1] > 9)) d.trail.push([d.x, d.y - d.r]);
+      if (d.y > d.bottom) { eggFx.drops.splice(i, 1); continue; }
+      tctx.globalAlpha = 1;
+      for (const [tx, ty] of d.trail.slice(-14)) {
+        tctx.fillStyle = "rgba(220,230,255,.22)";
+        tctx.beginPath();
+        tctx.arc(tx, ty, 1.3, 0, 6.283);
+        tctx.fill();
+      }
+      const g = tctx.createRadialGradient(d.x - d.r * 0.3, d.y - d.r * 0.4, 0, d.x, d.y, d.r * 1.3);
+      g.addColorStop(0, "rgba(255,255,255,.55)");
+      g.addColorStop(0.35, "rgba(200,215,255,.12)");
+      g.addColorStop(0.8, "rgba(170,190,240,.35)");
+      g.addColorStop(1, "rgba(40,50,90,.45)");
+      tctx.fillStyle = g;
+      tctx.beginPath();
+      tctx.moveTo(d.x, d.y - d.r * 1.9);
+      tctx.quadraticCurveTo(d.x + d.r * 1.05, d.y - d.r * 0.2, d.x, d.y + d.r);
+      tctx.quadraticCurveTo(d.x - d.r * 1.05, d.y - d.r * 0.2, d.x, d.y - d.r * 1.9);
+      tctx.fill();
+      tctx.fillStyle = "rgba(255,255,255,.8)";
+      tctx.beginPath();
+      tctx.arc(d.x - d.r * 0.35, d.y - d.r * 0.35, d.r * 0.22, 0, 6.283);
+      tctx.fill();
+    }
     tctx.globalCompositeOperation = "lighter";
+    for (let i = eggFx.streaks.length - 1; i >= 0; i--) {
+      const s = eggFx.streaks[i];
+      s.life += dt;
+      s.x -= s.v * dt;
+      if (s.life > s.max || s.x + s.len < (progRect ? progRect.x - 120 : 0)) { eggFx.streaks.splice(i, 1); continue; }
+      tctx.globalAlpha = 0.45 * (1 - s.life / s.max);
+      tctx.strokeStyle = `rgb(${s.c})`;
+      tctx.lineWidth = 1.2;
+      tctx.beginPath();
+      tctx.moveTo(s.x, s.y);
+      tctx.lineTo(s.x + s.len, s.y);
+      tctx.stroke();
+    }
     for (let i = eggFx.sparks.length - 1; i >= 0; i--) {
       const p = eggFx.sparks[i];
       p.life += dt;
       if (p.life > p.max) { eggFx.sparks.splice(i, 1); continue; }
+      const k = p.life / p.max;
+      if (p.streak) {
+        p.vy += 260 * dt;
+        p.vx *= Math.pow(0.4, dt);
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        tctx.strokeStyle = `rgb(${p.c})`;
+        for (const [w, a] of [[4, 0.18], [1.4, 0.95]]) {
+          tctx.globalAlpha = a * (1 - k);
+          tctx.lineWidth = w;
+          tctx.beginPath();
+          tctx.moveTo(p.x - p.vx * 0.045, p.y - p.vy * 0.045);
+          tctx.lineTo(p.x, p.y);
+          tctx.stroke();
+        }
+        continue;
+      }
       p.vy += 30 * dt;
       p.vx *= 0.98;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-      tctx.globalAlpha = 1 - p.life / p.max;
+      tctx.globalAlpha = 1 - k;
       const sz = p.s * 7;
       tctx.drawImage(tintSprite(p.c), p.x - sz / 2, p.y - sz / 2, sz, sz);
     }
@@ -1621,6 +1998,7 @@ canvas.ml-fx-top{position:absolute;inset:0;width:100%;height:100%;pointer-events
     driveParallax(dt, now / 1000);
     maybeShootingStar(dt);
     eggTick(dt, pos, playing);
+    driveParty(dt, pos, playing);
     drawTop(dt, playing);
     const dur = getDuration() || 0;
     const frac = dur ? Math.round(Math.min(1, pos / dur) * 2000) / 2000 : 0;
@@ -1730,7 +2108,9 @@ canvas.ml-fx-top{position:absolute;inset:0;width:100%;height:100%;pointer-events
     setTheme: (id) => THEME[id] && set("theme", id),
     set: (k, v) => set(k, v),
     fx: () => ({ ...Object.fromEntries(Object.entries(fx).map(([k, v]) => [k, v.length])), regions: Object.keys(regions), emitters: emitters.length }),
-    eggs: () => ({ rings: eggFx.rings.length, sparks: eggFx.sparks.length, smoke: eggFx.smoke.length, classes: [...root.classList].filter((c) => c.startsWith("egg-")) }),
+    _eggTick: (posMs) => eggTick(0.016, posMs, true), // replays the in-song egg timing at a given position (testing)
+    _try: (name) => ({ exhale, downpour, lightning, petalShower, star: () => { shootIn = 0; }, flash: () => flashClass("egg-flash-car", 1600) }[name] || (() => {}))(),
+    eggs: () => ({ clouds: eggFx.clouds.length, drops: eggFx.drops.length, streaks: eggFx.streaks.length, rings: eggFx.rings.length, sparks: eggFx.sparks.length, smoke: eggFx.smoke.length, classes: [...root.classList].filter((c) => c.startsWith("egg-")) }),
   };
 
   applySettings();
