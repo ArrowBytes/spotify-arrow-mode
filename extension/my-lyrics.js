@@ -94,6 +94,7 @@
     artMotion: true,       // painted themes: slow camera drift + mouse parallax + breathing light
     eggs: true,            // easter eggs on/off
     vizSongs: [],          // songs (URIs) with the Visualizer switched on
+    vizCoverOnly: false,   // Visualizer: hide the lyrics and put the cover dead centre
   };
   const settings = { ...DEFAULTS };
   try {
@@ -480,6 +481,15 @@ canvas.ml-viz{position:absolute;inset:0;width:100%;height:100%;pointer-events:no
   box-shadow:0 0 0 2px rgba(255,255,255,.2),0 0 calc(24px + var(--energy,0) * 70px) color-mix(in srgb,var(--ml-glow) 70%,transparent)}
 #ml-root[data-viz="1"] :is(.ml-body,.ml-scenes){transform:translate(var(--shx,0px),var(--shy,0px))}
 #ml-root[data-viz="1"] .ml-line.active{transform:scale(calc(1 + var(--kick,0) * .03))}
+/* Centred cover: songs without lyrics, or the Visualizer's "Cover only" */
+.ml-lyrics{transition:opacity .8s ease}
+#ml-root.ml-centered .ml-body{grid-template-columns:1fr;justify-items:center}
+#ml-root.ml-centered .ml-lyrics{position:absolute;inset:0;opacity:0;pointer-events:none}
+#ml-root.ml-centered .ml-info{display:flex !important;align-items:center;text-align:center;width:min(46vmin,470px);max-width:none;animation:ml-center-in .9s cubic-bezier(.22,.9,.3,1)}
+#ml-root.ml-centered :is(.ml-title,.ml-artist){max-width:100%}
+@keyframes ml-center-in{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:none}}
+.ml-toolbar .ml-cover-btn{display:none}
+#ml-root[data-viz="1"] .ml-toolbar .ml-cover-btn{display:inline-flex}
 .ml-toolbar .ml-viz-btn.on{background:linear-gradient(90deg,#7ef3ff,#c8a6ff,#ff8fd8);color:#0b0a16;box-shadow:0 0 16px rgba(150,220,255,.6)}
 
 /* ----- Easter egg guide (Customize panel) ----- */
@@ -544,6 +554,11 @@ canvas.ml-viz{position:absolute;inset:0;width:100%;height:100%;pointer-events:no
   vizBtn.title = "NCS-style visualizer for this song (remembered per song)";
   vizBtn.setAttribute("role", "checkbox");
   vizBtn.onclick = () => toggleViz();
+  const coverBtn = el("button", "ml-chk ml-cover-btn", toolbar);
+  coverBtn.textContent = "Cover only";
+  coverBtn.title = "Visualizer: hide the lyrics and put the album cover in the centre";
+  coverBtn.setAttribute("role", "checkbox");
+  coverBtn.onclick = () => set("vizCoverOnly", !settings.vizCoverOnly);
   el("div", "ml-sep", toolbar);
   const smaller = el("button", "", toolbar);
   smaller.textContent = "A−";
@@ -1045,7 +1060,23 @@ canvas.ml-viz{position:absolute;inset:0;width:100%;height:100%;pointer-events:no
     }
   }
 
+  // Songs without lyrics: say so for a moment, then let the message fade and bring the cover to the centre
+  let noLyrics = false, noLyricsTimer = 0;
+  function noLyricsSoon(uri) {
+    clearTimeout(noLyricsTimer);
+    noLyricsTimer = setTimeout(() => { if (uri === curUri) { noLyrics = true; updateCentered(); } }, 2600);
+  }
+  function updateCentered() {
+    const on = noLyrics || (root.dataset.viz === "1" && settings.vizCoverOnly);
+    if (on === root.classList.contains("ml-centered")) return;
+    root.classList.toggle("ml-centered", on);
+    // the reactor follows the cover to its new spot
+    setTimeout(measureViz, 60);
+    setTimeout(measureViz, 950);
+    requestAnimationFrame(() => center());
+  }
   function clearLines() {
+    clearTimeout(noLyricsTimer);
     lines = [];
     active = -2;
     listEl.textContent = "";
@@ -1056,7 +1087,7 @@ canvas.ml-viz{position:absolute;inset:0;width:100%;height:100%;pointer-events:no
 
   async function loadTrack() {
     const item = Spicetify.Player.data && Spicetify.Player.data.item;
-    if (!item) { curUri = null; clearLines(); msgEl.textContent = "Nothing is playing"; return; }
+    if (!item) { curUri = null; clearLines(); msgEl.textContent = "Nothing is playing"; noLyricsSoon(null); return; }
     if (item.uri === curUri) return;
     const uri = (curUri = item.uri);
     const meta = item.metadata || {};
@@ -1070,13 +1101,14 @@ canvas.ml-viz{position:absolute;inset:0;width:100%;height:100%;pointer-events:no
     syncViz();
 
     clearLines();
-    if (!uri.startsWith("spotify:track:")) { msgEl.textContent = "No lyrics for this"; return; }
+    if (!uri.startsWith("spotify:track:")) { msgEl.textContent = "No lyrics for this"; noLyricsSoon(uri); return; }
     msgEl.textContent = "Loading lyrics…";
     const res = await fetchLyrics(uri);
     if (uri !== curUri) return;
-    if (res.none) { msgEl.textContent = "No lyrics for this song"; return; }
+    if (res.none) { msgEl.textContent = "No lyrics for this song"; noLyricsSoon(uri); return; }
 
     msgEl.textContent = "";
+    if (noLyrics) { noLyrics = false; updateCentered(); } // this song has lyrics: bring them back
     synced = res.synced;
     lyricsEl.classList.toggle("ml-unsynced", !synced);
     if (!synced) el("div", "ml-note", listEl).textContent = "These lyrics aren't synced to the song";
@@ -1794,7 +1826,7 @@ canvas.ml-viz{position:absolute;inset:0;width:100%;height:100%;pointer-events:no
   function measureViz() {
     if (!visible) return;
     const rr = root.getBoundingClientRect();
-    if (settings.showInfo && cover.offsetWidth) {
+    if ((settings.showInfo || root.classList.contains("ml-centered")) && cover.offsetWidth) {
       const b = cover.getBoundingClientRect();
       vc = { x: b.left - rr.left + b.width / 2, y: b.top - rr.top + b.height / 2, r: b.width / 2, dim: false };
     } else {
@@ -1809,6 +1841,9 @@ canvas.ml-viz{position:absolute;inset:0;width:100%;height:100%;pointer-events:no
     vizBtn.classList.toggle("on", on);
     vizBtn.setAttribute("aria-checked", on ? "true" : "false");
     glowRgb = parseColor(getComputedStyle(root).getPropertyValue("--ml-glow"));
+    coverBtn.classList.toggle("on", !!settings.vizCoverOnly);
+    coverBtn.setAttribute("aria-checked", settings.vizCoverOnly ? "true" : "false");
+    updateCentered();
     if (!on) {
       if (vizDrawn) { vctx.clearRect(0, 0, W, H); vizDrawn = false; }
       for (const k of ["--kick", "--energy", "--shx", "--shy"]) root.style.removeProperty(k);
@@ -2312,6 +2347,7 @@ canvas.ml-viz{position:absolute;inset:0;width:100%;height:100%;pointer-events:no
     set: (k, v) => set(k, v),
     fx: () => ({ ...Object.fromEntries(Object.entries(fx).map(([k, v]) => [k, v.length])), regions: Object.keys(regions), emitters: emitters.length }),
     viz: () => ({ on: vizOn(), hasAnalysis: !!viz, drops: viz ? viz.drops.map((d) => Math.round(d.t)) : [], energy: +energy.toFixed(2), kick: +kick.toFixed(2), particles: vparts.length, center: vc }),
+    _noLyrics: () => { clearLines(); msgEl.textContent = "No lyrics for this song"; noLyricsSoon(curUri); }, // simulates a song without lyrics (testing)
     _drop: () => vizOn() && vc && dropHit(1),
     _eggTick: (posMs) => eggTick(0.016, posMs, true), // replays the in-song egg timing at a given position (testing)
     _try: (name) => ({ exhale, downpour, lightning, petalShower, star: () => { shootIn = 0; }, flash: () => flashClass("egg-flash-car", 1600) }[name] || (() => {}))(),
