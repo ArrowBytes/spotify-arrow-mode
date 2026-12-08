@@ -6,19 +6,19 @@ Press the **Arrow Mode** button in the player bar and Spotify turns into a glowi
 
 > Unofficial fan project. Not affiliated with or endorsed by Spotify.
 
-![Arrow Mode in the Mary Jane theme](docs/screenshots/maryjane.jpg)
+![Arrow Mode in the Mary Jane theme](docs/screenshots/maryjane-ladybrown.jpg)
 
 ## Screenshots
 
 | | |
 |---|---|
-| ![Default theme](docs/screenshots/default.jpg) | ![Lo-Fi theme](docs/screenshots/lofi.jpg) |
+| ![Default theme](docs/screenshots/default-ladybrown.jpg) | ![Lo-Fi theme](docs/screenshots/lofi-ladybrown.jpg) |
 | **Default**: moving blur of the album art | **Lo-Fi**: with the vinyl progress bar |
-| ![Neon City theme](docs/screenshots/neon.jpg) | ![Cosmic theme](docs/screenshots/cosmic.jpg) |
+| ![Neon City theme](docs/screenshots/neon-ladybrown.jpg) | ![Cosmic theme](docs/screenshots/cosmic-ladybrown.jpg) |
 | **Neon City**: with the sports car progress bar | **Cosmic**: with the comet progress bar |
-| ![Zen Night theme](docs/screenshots/zen.jpg) | ![Customize panel](docs/screenshots/customize.jpg) |
+| ![Zen Night theme](docs/screenshots/zen-ladybrown.jpg) | ![Customize panel](docs/screenshots/customize-ladybrown.jpg) |
 | **Zen Night**: with the Buddha progress bar | **Customize** panel |
-| ![Visualizer](docs/screenshots/visualizer.jpg) | ![Visualizer with Cover only](docs/screenshots/cover-only.jpg) |
+| ![Visualizer](docs/screenshots/visualizer-ladybrown.jpg) | ![Visualizer with Cover only](docs/screenshots/cover-only-ladybrown.jpg) |
 | **Visualizer**: the ring reacts to the beat | **Visualizer → Cover only** |
 
 ## Features
