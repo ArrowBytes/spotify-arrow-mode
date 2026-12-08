@@ -1,8 +1,16 @@
 # Spotify Arrow Mode
 
-A fullscreen, Apple Music–style synced lyrics view for the Spotify desktop app, built as a [Spicetify](https://spicetify.app) extension.
+**Fullscreen, Apple Music-style synced lyrics for the Spotify desktop app, with painted themes and a beat-reactive visualizer.**
 
-Press the **Arrow Mode** button in the player bar and Spotify turns into a glowing, shimmering lyrics screen with painted backgrounds, themed progress bars, an NCS-style beat visualizer and a few hidden easter eggs.
+![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?style=flat-square&logo=javascript&logoColor=black)
+![Spicetify](https://img.shields.io/badge/Spicetify_extension-1DB954?style=flat-square&logo=spotify&logoColor=white)
+![Platforms](https://img.shields.io/badge/macOS_·_Windows_·_Linux-555555?style=flat-square)
+
+---
+
+## Overview
+
+A [Spicetify](https://spicetify.app) extension. Press the **Arrow Mode** button in the player bar and Spotify turns into a glowing, shimmering lyrics screen with painted backgrounds, themed progress bars, an NCS-style beat visualizer and a few hidden easter eggs.
 
 > Unofficial fan project. Not affiliated with or endorsed by Spotify.
 
@@ -46,15 +54,17 @@ Press the **Arrow Mode** button in the player bar and Spotify turns into a glowi
 - **Easter eggs**: every theme hides a few. Switch them on or off in **Customize → Easter eggs**. Press **Show all the secrets** to see the full list.
 - **Runs entirely on your computer.** The paintings are packed into the extension, so nothing is downloaded from outside Spotify.
 
-## Requirements
+## Getting started
+
+### Prerequisites
 
 - The Spotify **desktop app** on macOS, Windows or Linux. This does not work in the web player or on phones.
 - [Spicetify CLI](https://spicetify.app/docs/getting-started)
 - A Spotify account that shows lyrics for the song. Arrow Mode uses the same lyrics Spotify's own lyrics button uses.
 
-## Installation
+### Installation
 
-### 1. Install Spotify and Spicetify
+#### 1. Install Spotify and Spicetify
 
 Install Spotify from [spotify.com/download](https://www.spotify.com/download). The Mac App Store and Microsoft Store versions don't work with Spicetify. Open Spotify once, log in, then close it.
 
@@ -80,14 +90,14 @@ spicetify --version
 
 > **macOS:** if `spicetify apply` fails with "Operation not permitted", go to **System Settings → Privacy & Security → App Management** and allow your terminal app (Terminal, iTerm, etc.).
 
-### 2. Download Arrow Mode
+#### 2. Download Arrow Mode
 
 ```bash
 git clone https://github.com/ArrowBytes/spotify-arrow-mode.git
 cd spotify-arrow-mode
 ```
 
-### 3. Put the extension files in Spicetify's Extensions folder
+#### 3. Put the extension files in Spicetify's Extensions folder
 
 macOS / Linux:
 
@@ -112,7 +122,7 @@ If you are not sure where the folder is, `spicetify config-dir` opens it.
 >
 > If you do this, don't move or rename this folder afterwards.
 
-### 4. Turn it on
+#### 4. Turn it on
 
 ```bash
 spicetify config extensions my-lyrics.js
@@ -215,13 +225,17 @@ To remove Spicetify completely and return Spotify to normal, run `spicetify rest
 - It sends nothing anywhere. It only uses data the Spotify app already loads: lyrics, the album cover and beat analysis.
 - Spicetify is a widely used open-source project, but modding the client is against Spotify's terms of service. Bans for it are very rare. Use it at your own risk.
 
-## Project layout
+## Project structure
 
 ```
 extension/my-lyrics.js     the extension (all UI, themes, visualizer, easter eggs)
-extension/arrow-art.js   generated: the theme paintings packed as base64
+extension/arrow-art.js     generated: the theme paintings packed as base64
 art/                       source paintings, one folder per theme
-build-arrow-art.sh       packs art/ into extension/arrow-art.js
+build-arrow-art.sh         packs art/ into extension/arrow-art.js
 art-prompts.md             AI prompts used for the paintings
-docs/screenshots/           README screenshots
+docs/screenshots/          README screenshots
 ```
+
+---
+
+<sub>Built by <a href="https://github.com/ArrowBytes">Pramath Ram</a> · <a href="https://linkedin.com/in/pramathram">LinkedIn</a> · <a href="mailto:rampramath@gmail.com">Email</a></sub>
